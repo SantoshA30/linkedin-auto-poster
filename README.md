@@ -563,8 +563,9 @@ merging; this workflow does not publish to LinkedIn by itself.
 to smoke-test feed fetching and validate publishing with `--dry-run`.
 Enable **check_image_upload** to additionally register
 and upload a diagnostic PNG using the existing LinkedIn secrets. This creates an
-unused image asset, not a profile post; manual runs never queue posts, create posts,
-or push publishing state. Image uploads accept only LinkedIn's documented HTTPS
+unused image asset, not a profile post; manual runs never queue or create posts.
+They push state only when explicitly reconciling a manually confirmed published
+draft as described below. Image uploads accept only LinkedIn's documented HTTPS
 destinations: `api.linkedin.com/mediaUpload/` and `www.linkedin.com/dms-uploads/`.
 Other hosts/paths, embedded credentials, nonstandard ports, and redirects are rejected.
 Roundup cards and article attachments use the reviewed title and primary source.
@@ -628,6 +629,17 @@ the post may already exist. Inspect your profile and reconcile a confirmed post:
 ```bash
 python main.py reconcile-post DRAFT_ID --published-urn urn:li:share:VERIFIED_ID
 ```
+
+If the post is visibly published but its URN is unavailable, use
+`python main.py reconcile-post DRAFT_ID --confirmed-published`. This preserves its
+body and fingerprint, records manual confirmation, and does not invent a URN or
+republish. In Actions, start a **new Publish Approved** manual run on **main**:
+set **confirmed_published_draft** to the exact pending draft ID and check
+**profile_post_verified** only after finding that exact post on your profile.
+This persists the confirmed history to the state branch and then dry-runs publishing.
+Do not rerun an old failed workflow: it retains the old YAML and can hide errors.
+A visible post plus a failed workflow indicates publication and completion
+tracking had different outcomes; it is not permission to publish again.
 
 Restore and persist state when reconciling locally. Pending content blocks
 reposting; do not clear it without checking LinkedIn. Only if you have confirmed

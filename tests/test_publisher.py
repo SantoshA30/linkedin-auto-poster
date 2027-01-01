@@ -169,6 +169,45 @@ def test_imported_history_is_used_for_content_duplicates(tmp_path, monkeypatch):
     assert result.exit_code != 0
 
 
+def test_manual_profile_confirmation_preserves_duplicate_protection_without_urn(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("{}")
+    store = StateStore()
+    store.reserve_post("one", BODY, "https://example.com/article")
+    pending = store.load_published()["one"]
+    runner = CliRunner()
+    result = runner.invoke(main, ["reconcile-post", "one", "--confirmed-published"])
+    assert result.exit_code == 0, result.output
+    confirmed = store.load_published()["one"]
+    assert confirmed["status"] == "published"
+    assert confirmed["confirmation"] == "manual-profile-check"
+    assert "linkedin_urn" not in confirmed
+    for key in ("body", "content_fingerprint", "source_url"):
+        assert confirmed[key] == pending[key]
+    assert store.get_recent_posts()[0]["summary"]
+    client = Mock()
+    assert publish_post(client, store, "one", BODY, {}) is None
+    assert publish_post(client, store, "other", BODY, {}, dry_run=True) is None
+    client.create_post.assert_not_called()
+    client.upload_image.assert_not_called()
+    assert runner.invoke(main, ["reconcile-post", "one", "--confirmed-published"]).exit_code == 0
+
+
+def test_reconciliation_rejects_conflicting_or_missing_confirmation(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("{}")
+    store = StateStore()
+    store.reserve_post("one", BODY)
+    result = CliRunner().invoke(main, [
+        "reconcile-post", "one", "--confirmed-published", "--confirmed-not-published",
+    ])
+    assert result.exit_code != 0
+    assert store.load_published()["one"]["status"] == "pending"
+    result = CliRunner().invoke(main, ["reconcile-post", "missing", "--confirmed-published"])
+    assert result.exit_code != 0
+    assert store.load_published()["one"]["status"] == "pending"
+
+
 def test_legacy_history_is_backfilled_from_reviewed_draft(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     store = StateStore()

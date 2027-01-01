@@ -185,6 +185,21 @@ class StateStore:
             del data[draft_id]
             self._save_unlocked(self.published_path, data)
 
+    def confirm_published_post(self, draft_id: str) -> None:
+        """Record explicit profile verification without inventing a missing URN."""
+        with _file_lock(self.published_path):
+            data = self._read_published()
+            entry = data.get(draft_id, {})
+            if entry.get("status") == "published" and entry.get("confirmation") == "manual-profile-check":
+                return
+            if entry.get("status") != "pending":
+                raise ValueError("Only a pending reservation can be manually confirmed published")
+            entry["status"] = "published"
+            entry["confirmation"] = "manual-profile-check"
+            entry["confirmed_at"] = datetime.now(UTC).isoformat()
+            entry["summary"] = entry.get("summary") or entry.get("body", "")[:200]
+            self._save_unlocked(self.published_path, data)
+
     def backfill_published_body(self, draft_id: str, body: str) -> None:
         """Upgrade an existing legacy record using its original reviewed draft."""
         from src.drafts.duplicates import content_fingerprint

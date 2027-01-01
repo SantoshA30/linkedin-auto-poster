@@ -754,7 +754,10 @@ def import_history(history_file: Path) -> None:
 @click.argument("draft_id")
 @click.option("--published-urn", help="Verified LinkedIn URN of the already-published post.")
 @click.option("--confirmed-not-published", is_flag=True, help="Only after verifying that the post does not exist.")
-def reconcile_post(draft_id: str, published_urn: str | None, confirmed_not_published: bool) -> None:
+@click.option("--confirmed-published", is_flag=True, help="Post is visible on the profile but its URN is unavailable.")
+def reconcile_post(
+    draft_id: str, published_urn: str | None, confirmed_not_published: bool, confirmed_published: bool = False,
+) -> None:
     """Resolve an ambiguous API outcome after checking the LinkedIn profile."""
     from src import StateStore
     from src.linkedin.publisher import checkpoint_history
@@ -762,11 +765,21 @@ def reconcile_post(draft_id: str, published_urn: str | None, confirmed_not_publi
     store = StateStore()
     entry = store.load_published().get(draft_id)
     if (
-        not entry or entry.get("status") != "pending"
-        or bool(published_urn) == confirmed_not_published
+        not entry
+        or sum((bool(published_urn), confirmed_not_published, confirmed_published)) != 1
         or (published_urn and not published_urn.startswith("urn:li:"))
     ):
-        raise click.ClickException("Choose a verified post URN or --confirmed-not-published for a pending draft")
+        raise click.ClickException("Choose exactly one verified outcome for an existing pending draft")
+    if confirmed_published:
+        try:
+            store.confirm_published_post(draft_id)
+        except ValueError as error:
+            raise click.ClickException(str(error)) from error
+        checkpoint_history()
+        click.echo(f"Confirmed published: {draft_id}. Verified manually; LinkedIn URN remains unavailable.")
+        return
+    if entry.get("status") != "pending":
+        raise click.ClickException("Only a pending draft can be reconciled")
     if published_urn:
         store.mark_published(draft_id, published_urn, entry.get("source_url", ""), body=entry["body"])
     else:

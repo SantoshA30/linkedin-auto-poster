@@ -13,6 +13,14 @@ on:
         description: "Also register and upload a diagnostic PNG (never creates a post)"
         type: boolean
         default: false
+      confirmed_published_draft:
+        description: "Pending draft ID you have verified is already visible on LinkedIn (never republishes)"
+        type: string
+        default: ""
+      profile_post_verified:
+        description: "I have checked my LinkedIn profile and this exact post is visible"
+        type: boolean
+        default: false
   pull_request:
     types: [closed]
     branches: [main]
@@ -123,6 +131,18 @@ jobs:
             echo "Only draft files changed. Safe to publish."
             echo "safe=true" >> $GITHUB_OUTPUT
           fi
+
+      - name: Reconcile manually confirmed published post
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmed_published_draft != ''
+        env:
+          DRAFT_ID: ${{ inputs.confirmed_published_draft }}
+          PROFILE_POST_VERIFIED: ${{ inputs.profile_post_verified }}
+        run: |
+          if [ "$PROFILE_POST_VERIFIED" != "true" ]; then
+            echo "::error::Confirm that this exact post is visible on your LinkedIn profile first"
+            exit 1
+          fi
+          python main.py reconcile-post --confirmed-published -- "$DRAFT_ID"
 
       - name: Validate publishing without posting
         if: github.event_name == 'workflow_dispatch'
