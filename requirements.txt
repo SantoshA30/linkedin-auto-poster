@@ -155,7 +155,12 @@ feedparser==6.0.12 \
     --hash=sha256:6bbff10f5a52662c00a2e3f86a38928c37c48f77b3c511aedcd51de933549324
     # via -r requirements.in
 github-copilot-sdk==0.2.3 \
-    --hash=sha256:2cd5311d18a86b267ad19bfe7988a45d0ff3bb0aae572603efa1bac8ae42c8f0
+    --hash=sha256:2cd5311d18a86b267ad19bfe7988a45d0ff3bb0aae572603efa1bac8ae42c8f0 \
+    --hash=sha256:538b99be60019ed0e258e1e09bbb0fd95da6a98a2fdf00de506d47c473123a77 \
+    --hash=sha256:7d4095f0a6207c20f3e0c6131147184c7bb86d0e420e430b069d5f30d9e8206b \
+    --hash=sha256:b1e0c5176bb57b495ea0dd3cfd4a1848d399e8564606c51d2ddda4d6aee8ae9e \
+    --hash=sha256:b37f5fea19d6c28e44a41a85c8adacebf039eb108aee70e5fb11fbec0dd939ea \
+    --hash=sha256:e1ee99a40d3e3355a4ba8b3f56e6cf8c494eadcd59b712d4fa118e46cc5153b3
     # via -r requirements.in
 idna==3.11 \
     --hash=sha256:771a87f49d9defaf64091e6e6fe9c18d4833f140bd19464795bc32d966ca37ea \

@@ -110,6 +110,18 @@ pip install -r requirements.txt
 
 Replace `<your-github-username>` with your actual GitHub username (the one you see at `github.com/<your-github-username>`).
 
+`requirements.txt` pins package versions and hashes. The Copilot SDK has separate
+Windows, Linux, and macOS wheels, so the lockfile must include the verified PyPI
+hashes for every supported platform, not just the machine used to generate it.
+When updating dependencies, regenerate with Python 3.12 and pip-tools:
+
+```bash
+python -m piptools compile --generate-hashes --output-file=requirements.txt requirements.in
+```
+
+Review and commit the generated hashes. Do not disable hash checking to resolve
+an installation mismatch.
+
 ### 2. Initialize workspace
 
 ```bash
