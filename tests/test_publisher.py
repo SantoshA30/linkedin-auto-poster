@@ -196,14 +196,22 @@ def test_checkpoint_failure_prevents_network_post(tmp_path, monkeypatch):
     client.create_post.assert_not_called()
 
 
-def test_roundup_preserves_primary_source_article(tmp_path):
+@pytest.mark.parametrize(
+    "key,source_url,expected_url",
+    [("source_items", "", "https://example.com/article"),
+     ("sources", "", "https://example.com/article"),
+     ("sources", "https://example.com/explicit", "https://example.com/explicit")],
+)
+def test_roundup_preserves_primary_source_article(tmp_path, key, source_url, expected_url):
     client = Mock()
     client.create_post.return_value = "urn:li:share:1"
     publish_post(
         client, StateStore(tmp_path), "one", BODY,
-        {"source_items": [{"title": "Source", "url": "https://example.com/article"}]},
+        {key: [{"title": "Source", "url": "https://example.com/article"}],
+         "source_url": source_url, "title": "Reviewed roundup"},
     )
-    assert client.create_post.call_args.kwargs["article_url"] == "https://example.com/article"
+    assert client.create_post.call_args.kwargs["article_url"] == expected_url
+    assert client.create_post.call_args.kwargs["article_title"] == "Reviewed roundup"
 
 
 def test_scheduled_duplicate_is_not_posted_and_gets_terminal_queue_status(tmp_path, monkeypatch):

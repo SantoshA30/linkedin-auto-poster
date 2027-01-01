@@ -563,7 +563,11 @@ merging; this workflow does not publish to LinkedIn by itself.
 to validate with `--dry-run`. Enable **check_image_upload** to additionally register
 and upload a diagnostic PNG using the existing LinkedIn secrets. This creates an
 unused image asset, not a profile post; manual runs never queue posts, create posts,
-or push publishing state. Live publishing failures print the captured Python error
+or push publishing state. Image uploads accept only LinkedIn's documented HTTPS
+destinations: `api.linkedin.com/mediaUpload/` and `www.linkedin.com/dms-uploads/`.
+Other hosts/paths, embedded credentials, nonstandard ports, and redirects are rejected.
+Roundup cards and article attachments use the reviewed title and primary source.
+Live publishing failures print the captured Python error
 and retain its exit code. Do not retry a failed live run until any pending outcome
 has been checked and reconciled.
 

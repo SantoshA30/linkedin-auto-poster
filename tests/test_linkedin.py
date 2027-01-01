@@ -165,8 +165,12 @@ class TestLinkedInClient:
         )
         assert urn == "urn:li:share:article1"
 
+    @pytest.mark.parametrize("upload_url", [
+        "https://api.linkedin.com/mediaUpload/test",
+        "https://www.linkedin.com/dms-uploads/test",
+    ])
     @responses.activate
-    def test_image_upload_and_article_keep_source_attachment(self):
+    def test_image_upload_and_article_keep_source_attachment(self, upload_url):
         client = LinkedInClient(access_token="test-token")
         client.person_urn = "urn:li:person:abc"
         responses.add(
@@ -174,11 +178,11 @@ class TestLinkedInClient:
             json={"value": {
                 "asset": "urn:li:digitalmediaAsset:image1",
                 "uploadMechanism": {"com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {
-                    "uploadUrl": "https://api.linkedin.com/mediaUpload/test",
+                    "uploadUrl": upload_url,
                 }},
             }},
         )
-        responses.add(responses.PUT, "https://api.linkedin.com/mediaUpload/test", status=201)
+        responses.add(responses.PUT, upload_url, status=201)
         asset = client.upload_image(b"png")
         responses.add(
             responses.POST, "https://api.linkedin.com/v2/ugcPosts", status=201,
@@ -191,8 +195,16 @@ class TestLinkedInClient:
         assert share["media"][0]["originalUrl"] == "https://example.com"
         assert share["media"][0]["media"] == asset
 
+    @pytest.mark.parametrize("upload_url", [
+        "https://example.com/collect",
+        "https://www.linkedin.com.evil.test/dms-uploads/test",
+        "https://user@www.linkedin.com/dms-uploads/test",
+        "http://www.linkedin.com/dms-uploads/test",
+        "https://www.linkedin.com:8443/dms-uploads/test",
+        "https://www.linkedin.com/oauth/collect",
+    ])
     @responses.activate
-    def test_untrusted_upload_url_is_rejected_before_sending_token(self):
+    def test_untrusted_upload_url_is_rejected_before_sending_token(self, upload_url):
         from src.linkedin.client import LinkedInAPIError
 
         client = LinkedInClient(access_token="test-token")
@@ -202,7 +214,7 @@ class TestLinkedInClient:
             json={"value": {
                 "asset": "urn:li:digitalmediaAsset:image1",
                 "uploadMechanism": {"com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {
-                    "uploadUrl": "https://example.com/collect",
+                    "uploadUrl": upload_url,
                 }},
             }},
         )

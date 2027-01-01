@@ -53,8 +53,9 @@ def publish_post(
     *, dry_run: bool = False, image_mode: str = "auto",
 ) -> str | None:
     metadata = dict(metadata)
-    if not metadata.get("source_url") and metadata.get("source_items"):
-        metadata["source_url"] = metadata["source_items"][0]["url"]
+    sources = metadata.get("source_items") or metadata.get("sources")
+    if not metadata.get("source_url") and sources:
+        metadata["source_url"] = sources[0]["url"]
     text = re.sub(r"([.!?])([A-Z])", r"\1\n\n\2", body.strip())
     text = re.sub(r"(?<!\n)\n(- )", r"\n\n\1", text)
     if not text or len(text) > 3000:
@@ -78,7 +79,10 @@ def publish_post(
                 request_fresh_draft(store, draft_id, text, metadata)
                 checkpoint_history()
             return None
-        title = metadata.get("source_title") or metadata.get("topic_title") or "Technical notes"
+        title = (
+            metadata.get("source_title") or metadata.get("topic_title")
+            or metadata.get("title") or "Technical notes"
+        )
         image = create_post_image(title, text, metadata.get("image_mode", image_mode))
         if dry_run:
             logger.info("DRY RUN: %s, %d chars, image=%s", draft_id, len(text), bool(image))

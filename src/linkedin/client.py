@@ -199,8 +199,15 @@ class LinkedInClient:
         value = response.json()["value"]
         url = value["uploadMechanism"]["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"]["uploadUrl"]
         parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "api.linkedin.com" or parsed.username or parsed.password:
-            raise LinkedInAPIError("Unexpected image upload host; refusing to send member credentials")
+        upload_paths = {"api.linkedin.com": "/mediaUpload/", "www.linkedin.com": "/dms-uploads/"}
+        prefix = upload_paths.get(parsed.hostname or "")
+        if (
+            parsed.scheme != "https" or not prefix or not parsed.path.startswith(prefix)
+            or parsed.username or parsed.password or parsed.port not in {None, 443}
+        ):
+            raise LinkedInAPIError(
+                f"Unexpected image upload host or path ({parsed.hostname}); refusing to send member credentials"
+            )
         asset = value["asset"]
         if not isinstance(asset, str) or not asset.startswith("urn:li:digitalmediaAsset:"):
             raise LinkedInAPIError("Invalid image asset returned by LinkedIn")
