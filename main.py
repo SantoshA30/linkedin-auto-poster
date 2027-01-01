@@ -42,7 +42,8 @@ def main() -> None:
 @click.option("--config", default="config.yaml", help="Path to config file.")
 @click.option("--focus", type=click.Choice(["all", "ai-ml"]), default="all",
               help="Select all configured topics or only AI/ML news.")
-def fetch(config: str, focus: str) -> None:
+@click.option("--include-seen", is_flag=True, help="Reconsider recent sources for a new, duplicate-checked angle.")
+def fetch(config: str, focus: str, include_seen: bool = False) -> None:
     """Fetch news from RSS feeds, filter, score, and track lifecycle."""
     from src import StateStore
     from src.feeds import load_config
@@ -56,8 +57,8 @@ def fetch(config: str, focus: str) -> None:
 
     # Load seen state
     seen = store.load_seen()
-    seen_urls = set(seen.keys())
-    seen_hashes = {v["title_hash"] for v in seen.values()}
+    seen_urls = set() if include_seen else set(seen.keys())
+    seen_hashes = set() if include_seen else {v["title_hash"] for v in seen.values()}
 
     # Fetch RSS
     feeds = [{"url": f.url, "name": f.name} for f in cfg.feeds]
@@ -130,6 +131,76 @@ def fetch(config: str, focus: str) -> None:
     click.echo(f"Saved {len(output)} candidates to {candidates_path}")
 
 
+@main.command(name="auto-post")
+@click.option("--config", default="config.yaml", help="Path to config file.")
+@click.option("--max-posts", type=click.IntRange(1, 5), default=1, show_default=True)
+@click.option("--dry-run", is_flag=True, help="Generate and validate without uploading, posting, or checkpointing.")
+@click.pass_context
+def auto_post(ctx: click.Context, config: str, max_posts: int, dry_run: bool) -> None:
+    """Generate unique source-grounded news and publish without PR approval."""
+    from datetime import UTC, datetime
+
+    from src import StateStore
+    from src.drafts.drafter import generate_draft, save_draft_to_file
+    from src.feeds import load_config
+    from src.feeds.fetcher import NewsItem
+    from src.linkedin.client import LinkedInClient
+    from src.linkedin.publisher import checkpoint_history, publish_post
+
+    cfg = load_config(config)
+    dry_run = dry_run or cfg.publish.dry_run
+    store = StateStore()
+    pending = [key for key, entry in store.load_published().items() if entry.get("status") == "pending"]
+    if pending:
+        raise click.ClickException(
+            f"Unresolved publish outcome: {', '.join(pending)}. Check LinkedIn and reconcile first."
+        )
+    ctx.invoke(fetch, config=config, focus="all", include_seen=False)
+    path = Path("data/candidates.json")
+    candidates = json.loads(path.read_text(encoding="utf-8"))
+    fresh_angle = not candidates
+    if fresh_angle:
+        click.echo("No fresh news. Trying a distinct angle from recent verified sources.")
+        ctx.invoke(fetch, config=config, focus="all", include_seen=True)
+        candidates = json.loads(path.read_text(encoding="utf-8"))
+    client = LinkedInClient()
+    completed = 0
+    for entry in candidates[:5]:
+        item = NewsItem.from_candidate(entry)
+        post = generate_draft(
+            item, entry["score"], cfg.llm.model_dump(), fresh_angle=fresh_angle, require_evidence=True,
+        )
+        if not post:
+            logger.warning("Auto-post skipped: generation/validation failed for %s", item.title)
+            continue
+        post.draft_id = f"auto-{post.draft_id}-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')}"
+        if store.find_duplicate(post.body, post.draft_id):
+            logger.warning("Auto-post skipped: content already published for %s", item.title)
+            continue
+        saved = save_draft_to_file(post, "data/auto-drafts")
+        metadata = {
+            "source_url": post.source_url, "source_title": post.source_title, "image_mode": cfg.publish.image_mode,
+        }
+        urn = publish_post(
+            client, store, post.draft_id, post.body, metadata, dry_run=dry_run, require_clear_history=True,
+        )
+        if not dry_run and not urn:
+            logger.warning("Auto-post skipped by publishing safety checks: %s", post.draft_id)
+            continue
+        if not dry_run:
+            store.mark_seen(item.normalized_url, item.title_hash, item.source_feed)
+            checkpoint_history()
+        completed += 1
+        click.echo(f"{'DRY RUN' if dry_run else 'Published'}: {post.draft_id} ({len(post.body)} chars), draft: {saved}")
+        if dry_run:
+            click.echo(post.body)
+        if completed >= max_posts:
+            break
+    if not completed:
+        logger.warning("No safe unique post was available; nothing published.")
+    click.echo(f"Auto-post {'validated' if dry_run else 'published'} {completed} post(s).")
+
+
 @main.command()
 @click.option("--config", default="config.yaml", help="Path to config file.")
 @click.option("--output-dir", default="drafts", help="Output directory for drafts.")
@@ -176,15 +247,7 @@ def draft(config: str, output_dir: str) -> None:
             standalone_entries.append(entry)
         else:
             # Check for high-relevance preview override
-            from datetime import datetime
-            item = NewsItem(
-                title=entry["title"],
-                summary=entry["summary"],
-                link=entry["link"],
-                published=datetime.fromisoformat(entry["published"]),
-                categories=entry.get("categories", []),
-                source_feed=entry.get("source_feed", ""),
-            )
+            item = NewsItem.from_candidate(entry)
             if is_high_relevance_preview(item) and preview_standalone_count < 2:
                 entry["is_preview_standalone"] = True
                 standalone_entries.append(entry)
@@ -206,16 +269,7 @@ def draft(config: str, output_dir: str) -> None:
 
     # Generate standalone posts for high-significance items
     for entry in standalone_entries:
-        from datetime import datetime
-
-        item = NewsItem(
-            title=entry["title"],
-            summary=entry["summary"],
-            link=entry["link"],
-            published=datetime.fromisoformat(entry["published"]),
-            categories=entry.get("categories", []),
-            source_feed=entry.get("source_feed", ""),
-        )
+        item = NewsItem.from_candidate(entry)
 
         feature_event = None
         progression_summary = None
@@ -259,18 +313,9 @@ def draft(config: str, output_dir: str) -> None:
 
     # Consolidate all lower-significance items into a roundup
     if len(roundup_entries) >= 1:
-        from datetime import datetime
-
         roundup_items = []
         for entry in roundup_entries:
-            item = NewsItem(
-                title=entry["title"],
-                summary=entry["summary"],
-                link=entry["link"],
-                published=datetime.fromisoformat(entry["published"]),
-                categories=entry.get("categories", []),
-                source_feed=entry.get("source_feed", ""),
-            )
+            item = NewsItem.from_candidate(entry)
             roundup_items.append((item, entry["score"]))
 
         click.echo(
@@ -874,6 +919,14 @@ def publish_scheduled(config: str, drafts_dir: str, dry_run: bool) -> None:
             if not dry_run:
                 mark_failed(entry["draft_id"], "Draft file not found")
             continue
+        if entry.get("content_sha256"):
+            import hashlib
+
+            if hashlib.sha256(draft_path.read_bytes()).hexdigest() != entry["content_sha256"]:
+                message = f"Queued draft changed after approval: {entry['draft_id']}"
+                if not dry_run:
+                    mark_failed(entry["draft_id"], message)
+                raise click.ClickException(message)
 
         click.echo(f"  Publishing: {entry['draft_id']}")
         try:

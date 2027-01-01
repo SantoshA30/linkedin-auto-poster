@@ -59,7 +59,7 @@ Pattern: `{pattern}` | File: `{md_file.relative_to(drafts_path)}`
 
 </blockquote>
 
-> **To approve:** Add the `approve-post` label to the PR, then merge.
+> **To approve:** Merge this draft-only PR, then approve its production deployment in Actions.
 """
         sections.append(section)
 
@@ -70,7 +70,7 @@ Pattern: `{pattern}` | File: `{md_file.relative_to(drafts_path)}`
 
 **{draft_count} draft(s)** generated. Review each post below.
 
-To approve a draft: add the `approve-post` label to the PR, then merge.
+To approve a draft: merge the draft-only PR, then use Review deployments in its Publish Approved run.
 Posts with a `scheduled_for` date will not be published until that date arrives, even after approval.
 """
 
@@ -131,15 +131,16 @@ def generate_single_preview(draft_path: str) -> str:
 
 | Action | How |
 |---|---|
-| **Approve as-is** | Add the `approve-post` label, then merge |
+| **Approve as-is** | Merge, then approve the production deployment in Actions |
 | **Edit the post** | Click **Files changed**, pencil icon on `.md` file, edit post body, commit, then approve |
 | **Reject** | Close this PR |
 
 ### When does it post?
 
-- **Immediately on merge** if no `scheduled_for` date or date has passed
+- **After production approval** if no `scheduled_for` date or date has passed
 - **Held until date arrives** if `scheduled_for` is in the future
-- The `approve-post` label + merge together trigger publishing
+- Merging a draft-only PR requests approval; `approve-post` is optional
+- `post-tomorrow` / `post-monday` select queueing after approval
 """
 
 

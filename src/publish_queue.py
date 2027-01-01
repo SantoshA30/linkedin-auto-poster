@@ -46,12 +46,14 @@ def compute_publish_time(label: str) -> str:
     return target.astimezone(ZoneInfo("UTC")).isoformat()
 
 
-def queue_post(draft_id: str, draft_path: str, pr_number: int, label: str) -> None:
+def queue_post(
+    draft_id: str, draft_path: str, pr_number: int, label: str, *, content_sha256: str | None = None,
+) -> None:
     """Add a post to the pending queue."""
     entries = _load_queue()
     publish_at = compute_publish_time(label)
 
-    entries.append({
+    entry = {
         "draft_id": draft_id,
         "draft_path": draft_path,
         "pr_number": pr_number,
@@ -59,7 +61,10 @@ def queue_post(draft_id: str, draft_path: str, pr_number: int, label: str) -> No
         "publish_at_utc": publish_at,
         "queued_at": datetime.now(ZoneInfo("UTC")).isoformat(),
         "status": "pending",
-    })
+    }
+    if content_sha256:
+        entry["content_sha256"] = content_sha256
+    entries.append(entry)
     _save_queue(entries)
     logger.info("Queued %s for %s (label: %s)", draft_id, publish_at, label)
 

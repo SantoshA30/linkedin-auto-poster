@@ -35,6 +35,15 @@ class NewsItem:
         if not self.title_hash:
             self.title_hash = hash_title(self.title)
 
+    @classmethod
+    def from_candidate(cls, entry: dict) -> NewsItem:
+        """Restore the shared candidate format written by the fetch command."""
+        return cls(
+            title=entry["title"], summary=entry["summary"], link=entry["link"],
+            published=datetime.fromisoformat(entry["published"]),
+            categories=entry.get("categories", []), source_feed=entry.get("source_feed", ""),
+        )
+
 
 def normalize_url(url: str) -> str:
     """Normalize a URL by stripping tracking params, lowering scheme/host."""

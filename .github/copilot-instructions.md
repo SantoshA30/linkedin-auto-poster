@@ -69,11 +69,11 @@ All pipeline execution happens in GitHub Actions, not locally. Only run locally 
 - content-topics.yaml - content calendar
 
 ## Posting workflow
-- approve-post label + merge = publish immediately
-- post-tomorrow label + merge = queue for next day morning
-- post-monday label + merge = queue for next Monday morning
+- auto-publish.yml runs weekdays at 06:00 UTC and publishes one validated unique news post without approval
+- Merged draft-only PRs require production reviewer approval; approve-post is optional
+- post-tomorrow / post-monday labels select queueing after production approval
 - Labels are mutually exclusive
-- publish-scheduled.yml runs hourly to check queue
+- publish-scheduled.yml runs hourly without another approval for already-approved queue entries
 
 ## When reviewing or editing posts
 - Check that claims match the source URL

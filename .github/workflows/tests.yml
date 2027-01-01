@@ -38,7 +38,7 @@ jobs:
           pip install pytest pytest-cov ruff responses
 
       - name: Lint with ruff
-        run: python -m ruff check src/ tests/ main.py scripts/stage_state.py
+        run: python -m ruff check src/ tests/ main.py scripts/stage_state.py scripts/prepare_pr.py
 
       - name: Run tests
         run: python -m pytest --tb=short -q --cov=src --cov-report=term-missing

@@ -392,6 +392,7 @@ def generate_draft(
     llm_config: dict,
     feature_event: FeatureEvent | None = None,
     progression_summary: str | None = None,
+    *, fresh_angle: bool = False, require_evidence: bool = False,
 ) -> DraftPost | None:
     """Generate a single LinkedIn post draft for a news item.
 
@@ -399,6 +400,10 @@ def generate_draft(
     """
     voice_profile = _load_voice_profile()
     system_prompt = _build_system_prompt(voice_profile)
+    source_article = fetch_article_text(item.link) if require_evidence else None
+    if require_evidence and not source_article:
+        logger.error("Skipping autonomous draft: could not retrieve source article %s", item.link)
+        return None
 
     from src.feeds.research_agent import gather_evidence_sync
 
@@ -406,15 +411,16 @@ def generate_draft(
     try:
         evidence = gather_evidence_sync(item.title, item.summary, item.link)
     except Exception:
-        logger.warning("Evidence gathering failed, using summary only", exc_info=True)
+        logger.warning("Evidence gathering failed, using %s", "fetched article" if source_article else "summary only",
+                       exc_info=True)
         evidence = {
-            "article_summary": item.summary,
+            "article_summary": source_article or item.summary,
             "verified_claims": [],
             "unverified_claims": [],
             "key_facts": [],
             "source_url": item.link,
         }
-    article_text = evidence.get("article_summary", "")
+    article_text = source_article or evidence.get("article_summary", "")
     if article_text:
         logger.info("Research agent returned evidence: %d chars summary", len(article_text))
 
@@ -422,6 +428,17 @@ def generate_draft(
         item, score, feature_event, progression_summary,
         article_text=article_text, evidence=evidence,
     )
+    if require_evidence:
+        user_prompt += (
+            "\nUse only technical claims supported by the fetched source article. "
+            "Do not invent personal deployments, projects, customers, statistics or first-hand experience. "
+            "Share a grounded opinion or practical checks instead."
+        )
+    if fresh_angle:
+        user_prompt += (
+            "\nThis source may already have been covered. Choose a genuinely different technical angle, "
+            "hook and takeaways from previous posts, not a paraphrase. Keep claims grounded in the source."
+        )
 
     memory = _build_post_memory_context(item_title=item.title, item_categories=item.categories)
     if memory:

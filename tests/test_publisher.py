@@ -1,10 +1,12 @@
 """Presentation and duplicate-safe publishing regression tests."""
 
+import hashlib
 import json
 import os
 import shutil
 import struct
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,9 +16,12 @@ import yaml
 from click.testing import CliRunner
 
 from main import main
+from scripts.prepare_pr import draft_pr_action
 from src import StateStore
+from src.drafts.drafter import DraftPost
 from src.drafts.duplicates import similar_content
 from src.drafts.presentation import create_post_image
+from src.feeds.fetcher import NewsItem
 from src.linkedin.publisher import publish_post
 
 BODY = (
@@ -298,4 +303,165 @@ def test_duplicate_replacement_is_a_draft_not_an_automatic_post(tmp_path, monkey
     assert len(paths) == 1
     assert frontmatter.load(str(paths[0])).metadata["publish"] is False
     assert json.loads((data / "refresh-requests.json").read_text())["old"]["status"] == "drafted"
+    client.create_post.assert_not_called()
+
+
+@pytest.fixture
+def auto_news(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("feeds: []\nfilter:\n  include_keywords: [AI, LLM]\n")
+    item = NewsItem("AI LLM evaluation", "AI LLM evaluation", "https://example.com/ai", datetime.now(UTC))
+    monkeypatch.setattr("src.feeds.fetcher.fetch_all_feeds", lambda feeds: [item])
+    client = Mock()
+    client.create_post.return_value = "urn:li:share:1"
+    monkeypatch.setattr("src.linkedin.client.LinkedInClient", lambda: client)
+    return item, client
+
+
+def _auto_draft(item):
+    return DraftPost("one", BODY, ["#AI", "#DevOps", "#CloudArchitecture"], "observation",
+                     item.link, item.title, 3)
+
+
+def test_auto_dry_run_uses_recent_seen_source_but_never_posts(auto_news, monkeypatch):
+    item, client = auto_news
+    store = StateStore()
+    store.mark_seen(item.normalized_url, item.title_hash, item.source_feed)
+    before = store.load_seen()
+    generate = Mock(return_value=_auto_draft(item))
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", generate)
+    result = CliRunner().invoke(main, ["auto-post", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Trying a distinct angle" in result.output
+    assert "validated 1" in result.output
+    assert generate.call_args.kwargs["fresh_angle"] is True
+    assert generate.call_args.kwargs["require_evidence"] is True
+    assert store.load_published() == {}
+    assert store.load_seen() == before
+    client.create_post.assert_not_called()
+    client.upload_image.assert_not_called()
+
+
+def test_auto_publishing_stops_on_unknown_outcome_before_fetch(auto_news, monkeypatch):
+    _, client = auto_news
+    StateStore().reserve_post("unknown", BODY)
+    fetch_feeds = Mock()
+    monkeypatch.setattr("src.feeds.fetcher.fetch_all_feeds", fetch_feeds)
+    result = CliRunner().invoke(main, ["auto-post"])
+    assert result.exit_code != 0
+    assert "Unresolved publish outcome" in result.output
+    fetch_feeds.assert_not_called()
+    client.create_post.assert_not_called()
+
+
+def test_auto_publisher_rechecks_unknown_outcomes_under_publishing_lock(tmp_path):
+    store = StateStore(tmp_path)
+    store.reserve_post("unknown", "A different previously attempted post")
+    client = Mock()
+    with pytest.raises(RuntimeError, match="Unresolved publish outcome"):
+        publish_post(client, store, "new", BODY, {}, require_clear_history=True)
+    client.upload_image.assert_not_called()
+    client.create_post.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["invalid", "duplicate", "old"])
+def test_auto_publishing_reports_no_safe_content_instead_of_forcing_post(auto_news, monkeypatch, case):
+    item, client = auto_news
+    if case == "duplicate":
+        StateStore().mark_published("old", "urn:li:share:old", item.link, body=BODY)
+    if case == "old":
+        item.published = datetime.now(UTC) - timedelta(days=8)
+    generate = Mock(return_value=None if case == "invalid" else _auto_draft(item))
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", generate)
+    result = CliRunner().invoke(main, ["auto-post"])
+    assert result.exit_code == 0, result.output
+    assert "published 0" in result.output
+    if case == "old":
+        generate.assert_not_called()
+    client.create_post.assert_not_called()
+    client.upload_image.assert_not_called()
+
+
+def test_auto_live_path_records_history_and_honors_one_post_limit(auto_news, monkeypatch):
+    item, client = auto_news
+    second = NewsItem("AI LLM inference", "AI LLM inference", "https://example.com/second", datetime.now(UTC))
+    monkeypatch.setattr("src.feeds.fetcher.fetch_all_feeds", lambda feeds: [item, second])
+    generate = Mock(side_effect=lambda item, *args, **kwargs: _auto_draft(item))
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", generate)
+    result = CliRunner().invoke(main, ["auto-post", "--max-posts", "1"])
+    assert result.exit_code == 0, result.output
+    assert "published 1" in result.output
+    client.create_post.assert_called_once()
+    generate.assert_called_once()
+    published = StateStore().load_published()
+    assert len(published) == 1
+    assert next(iter(published.values()))["body"] == BODY
+    assert item.normalized_url in StateStore().load_seen()
+
+
+@pytest.mark.parametrize(
+    "files,labels,expected",
+    [
+        ([{"filename": "drafts/news.md", "status": "added"}], [], ("publish-now", "")),
+        ([{"filename": "drafts/news.md", "status": "modified"}], ["post-tomorrow"], ("queue", "post-tomorrow")),
+        ([{"filename": "main.py", "status": "modified"}], ["approve-post"], None),
+        ([{"filename": "drafts/news.md", "status": "added"},
+          {"filename": "main.py", "status": "modified"}], [], None),
+        ([{"filename": "drafts/news.md", "status": "removed"}], [], None),
+        ([{"filename": "drafts/news.md", "previous_filename": "script.py", "status": "renamed"}], [], None),
+    ],
+)
+def test_merged_draft_classification_does_not_require_label_or_publish_code(files, labels, expected):
+    assert draft_pr_action(files, labels) == expected
+
+
+def test_merged_draft_rejects_conflicting_posting_labels():
+    with pytest.raises(ValueError, match="Multiple posting labels"):
+        draft_pr_action([{"filename": "drafts/news.md", "status": "added"}], ["approve-post", "post-monday"])
+
+
+def test_prepared_pr_uses_immutable_merge_content_not_current_main(tmp_path, monkeypatch):
+    import scripts.prepare_pr as prepare
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    sha = "1" * 40
+    monkeypatch.setattr(prepare, "api", lambda path, paginate=False: (
+        [[{"filename": "drafts/news.md", "status": "added"}]] if paginate else
+        {"merged": True, "merge_commit_sha": sha, "changed_files": 1, "labels": []}
+    ))
+    (tmp_path / "drafts").mkdir()
+    (tmp_path / "drafts" / "news.md").write_text("Different unapproved edit")
+
+    def git_show(command):
+        assert command == ["git", "show", f"{sha}:drafts/news.md"]
+        return b"Approved content"
+
+    monkeypatch.setattr(prepare.subprocess, "check_output", git_show)
+    monkeypatch.setattr("sys.argv", ["prepare_pr.py", "--repo", "owner/repo", "--pr", "1",
+                                    "--output-dir", str(tmp_path / "selected")])
+    prepare.main()
+    manifest = json.loads((tmp_path / "data" / "approved-pr.json").read_text())
+    assert Path(manifest[0]["snapshot_path"]).read_bytes() == b"Approved content"
+    assert manifest[0]["content_sha256"] == hashlib.sha256(b"Approved content").hexdigest()
+
+
+def test_queued_post_edit_after_approval_is_blocked(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("{}")
+    StateStore()
+    (tmp_path / "drafts").mkdir()
+    (tmp_path / "drafts" / "news.md").write_text("Unapproved changed text")
+    queue = tmp_path / "data" / "pending-posts.json"
+    queue.write_text(json.dumps([{
+        "draft_id": "news", "draft_path": "drafts/news.md", "status": "pending",
+        "publish_at_utc": "2000-01-01T00:00:00+00:00",
+        "content_sha256": hashlib.sha256(b"Approved content").hexdigest(),
+    }]))
+    client = Mock()
+    monkeypatch.setattr("src.linkedin.client.LinkedInClient", lambda: client)
+    result = CliRunner().invoke(main, ["publish-scheduled"])
+    assert result.exit_code != 0
+    assert "changed after approval" in result.output
+    assert json.loads(queue.read_text())[0]["status"] == "failed"
     client.create_post.assert_not_called()

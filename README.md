@@ -2,7 +2,9 @@
 
 Automatically generate and publish LinkedIn posts from industry news, powered by AI.
 
-I built this because I wanted to stay active on LinkedIn without spending hours writing posts. As a cloud architect, I follow dozens of Azure, Kubernetes, and Terraform feeds daily  - this tool turns that firehose into polished, human-sounding LinkedIn posts that go through a PR-based approval workflow before anything gets published.
+This tool turns cloud and AI/ML news into source-grounded LinkedIn posts. Scheduled
+news runs publish automatically without approval; editorial draft PRs require
+production reviewer approval after merge.
 
 It was built for Azure/cloud news, but the feeds, scoring keywords, and voice profile are all configurable. You can adapt it for frontend development, data science, security, DevOps, or any other niche.
 
@@ -24,13 +26,13 @@ It was built for Azure/cloud news, but the feeds, scoring keywords, and voice pr
           Sanitize & Validate
     (banned phrases, PII, anti-AI)
                     |
-               GitHub PR
-        (one per draft, preview)
-                    |
-            Human Approval
-     (approve-post label + merge)
-                    |
-              LinkedIn API
+       Scheduled run     Manual editorial draft
+             |                  |
+       LinkedIn API         GitHub PR + merge
+                                |
+                       Production reviewer approval
+                                |
+                           LinkedIn API
 ```
 
 ### Example Use Case
@@ -42,8 +44,8 @@ Here's how I use it for Azure news:
 3. **Research**  - An AI agent fetches source articles and verifies claims against Microsoft Learn docs
 4. **Drafting**  - Claude Opus generates a post in my writing style; GPT-5.4 critiques it
 5. **Validation**  - Banned AI phrases removed, PII checked, technical claims verified
-6. **PR created**  - One PR per draft with full preview. I review on my phone
-7. **Approve & Post**  - Add `approve-post` label, merge → auto-publishes to LinkedIn
+6. **Cron publishing** - On weekdays at 06:00 UTC, publish at most one validated unique news post without approval.
+7. **Editorial review** - Manual Fetch and Draft creates PRs. Merge a draft-only PR, then approve its production deployment.
 
 ### Adapting for Your Use Case
 
@@ -279,29 +281,43 @@ If you want content safety to block specific company/customer names from appeari
 - Go to **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
 - Name: `BLOCKED_NAMES`, Value: one name per line
 
-#### c. Enable the daily schedule
+#### c. Automatic publishing schedule
 
-Open `.github/workflows/fetch-and-draft.yml` and uncomment the cron line:
+`auto-publish.yml` already runs on weekdays at 06:00 UTC (11:30 AM IST):
 
 ```yaml
 on:
   schedule:
-    - cron: '0 6 * * 1-5'  # Weekdays at 06:00 UTC  - uncomment this
+    - cron: '0 6 * * 1-5'  # Weekdays at 06:00 UTC
   workflow_dispatch:         # Manual trigger always available
 ```
 
-Push the change. The workflow will now run automatically on weekday mornings.
+It publishes at most one new news post per run without an environment approval.
+When no fresh news is eligible, it tries a distinct angle from recent sources
+(at most seven days old). Every attempt still needs article retrieval, draft
+validation and duplicate checks. If none pass, it logs that nothing was published.
+Any unresolved `pending` post outcome stops automatic publishing until reconciled.
 
-> **Tip:** Before enabling the schedule, test with a manual run first. Go to **Actions** → **Fetch and Draft** → **Run workflow** → **Run workflow**. Check the output to make sure feeds are fetched and drafts are generated correctly.
+> **Tip:** Go to **Actions > Auto Publish News > Run workflow** with **dry_run**
+> enabled (the manual default) to generate a test post without uploading or posting.
+> Uncheck it only when intentionally requesting a live automatic post.
 
-#### d. Create the `approve-post` label
+#### d. Configure production approval and optional posting labels
+
+Under **Settings > Environments > production**, enable **Required reviewers**
+and select the repository owner (or your designated reviewers). Allow self-review
+if the owner must approve their own merged PRs. A merged draft-only PR waits for
+**Review deployments > Approve and deploy** in its **Publish Approved** run.
+Approval is a separate job, so a pending review does not block cron publishing.
 
 Go to your repo → **Issues** → **Labels** → **New label**:
 - Name: `approve-post`
 - Color: pick any (green suggested)
 - Description: "Approve this draft for LinkedIn publishing"
 
-This label is what triggers the publish workflow when you merge a PR.
+`approve-post` is optional and retained for compatibility. Draft-only merged PRs
+request production approval even without it. `post-tomorrow` and `post-monday`
+still select queueing after approval; posting labels remain mutually exclusive.
 
 #### e. Create the `linkedin-draft` label
 
@@ -315,28 +331,18 @@ This label is automatically added to draft PRs by the workflow.
 #### f. How the automation works once set up
 
 ```
-Daily at 06:00 UTC (or manual trigger)
-        ↓
-fetch-and-draft.yml runs:
-  1. Fetches RSS feeds + GitHub releases
-  2. Scores and filters items
-  3. Generates AI drafts
-  4. Creates one PR per draft (with full preview in PR body)
-        ↓
-You review PRs on your phone/desktop:
-  - Read the preview
-  - Edit if needed (pencil icon on the draft file)
-  - Add 'approve-post' label
-  - Merge the PR
-        ↓
-publish-approved.yml triggers:
-  1. Checks PR has 'approve-post' label
-  2. File guard: verifies only drafts/*.md changed
-  3. Posts to LinkedIn via API
-  4. On failure: creates a GitHub issue alert
+Weekdays 06:00 UTC: auto-publish.yml
+  Fetch -> source research -> draft/critic -> safety/duplicates -> LinkedIn
+  No PR or production approval is required.
+
+Manual editorial flow: fetch-and-draft.yml
+  Generate draft PR -> review/edit -> merge
+  publish-approved.yml verifies draft-only changes
+  -> production approval -> publish only this PR's immutable draft content
+  -> completion history (or queue for tomorrow/Monday)
 ```
 
-Both publishing workflows create a missing `config.yaml` from
+Publishing workflows create a missing `config.yaml` from
 `config.example.yaml` on the runner; an existing config is left unchanged.
 Local `config.yaml` is ignored by Git and is not uploaded to GitHub Actions.
 
@@ -349,8 +355,8 @@ each selected draft, and `scripts/stage_state.py` stages only persistent state:
 To schedule a post, add `post-tomorrow` or `post-monday` to a draft-only PR before
 merging it. Use only one posting label. **Publish Scheduled Posts** publishes
 only queued posts whose scheduled time has arrived; it does not generate drafts.
-Its hourly schedule is disabled until you uncomment it in
-`.github/workflows/publish-scheduled.yml`.
+Its hourly schedule is enabled and does not require another approval for these
+already-approved queued posts. A content checksum blocks edits made after approval.
 
 For a safe manual check, open **Actions > Publish Scheduled Posts > Run workflow**
 and enable **dry_run**. This previews due posts and skips saving state without
@@ -409,15 +415,20 @@ Tune these settings in `config.yaml` under the `filter:` section.
 
 ## How the Approval Workflow Works
 
-The approval workflow ensures you review every post before it goes to LinkedIn:
+This approval workflow applies to editorial draft PRs, not automatic news cron runs:
 
 1. **Draft generation**  - The `fetch-and-draft` workflow (or manual `python main.py draft`) generates markdown draft files in the `drafts/` directory.
 2. **PR creation**  - One PR is created per draft, with a rich preview in the PR body showing exactly what will be posted.
 3. **Review**  - You review the PR. The full post text is visible in the PR description. You can edit the draft by clicking "Files changed" and using the pencil icon.
-4. **Approve**  - Add the `approve-post` label to the PR.
+4. **Posting action** - Optionally use `post-tomorrow` or `post-monday`; no label means immediate publishing after approval.
 5. **Merge**  - Merge the PR into `main`.
-6. **Publish**  - The `publish-approved.yml` workflow triggers automatically on merge. It checks that the PR has the `approve-post` label and that only files in `drafts/` were changed (security guard).
-7. **File guard**  - If the PR contains changes to any file outside `drafts/`, publishing is blocked and a security issue is created.
+6. **Approve deployment** - Open **Publish Approved > Review deployments > Approve and deploy**.
+7. **Publish** - Only that PR's draft content from its immutable merge commit is published or queued.
+8. **File guard** - Code/mixed/deletion-only PRs never request publishing approval or publish.
+
+The approval job waits instead of being skipped for missing `approve-post`.
+Queue-only steps and unrelated jobs can still be skipped by design. Scheduled
+auto-publishing never shares the approval job's environment.
 
 Drafts that are not approved within 7 days are automatically closed by the workflow.
 
@@ -560,10 +571,11 @@ merging; this workflow does not publish to LinkedIn by itself.
 **Presentation**
 
 **Publishing diagnostics:** manually run **Actions → Publish Approved → Run workflow**
+with **pr_number** empty
 to smoke-test feed fetching and validate publishing with `--dry-run`.
 Enable **check_image_upload** to additionally register
 and upload a diagnostic PNG using the existing LinkedIn secrets. This creates an
-unused image asset, not a profile post; manual runs never queue or create posts.
+unused image asset, not a profile post; diagnostic runs never queue or create posts.
 They push state only when explicitly reconciling a manually confirmed published
 draft as described below. Image uploads accept only LinkedIn's documented HTTPS
 destinations: `api.linkedin.com/mediaUpload/` and `www.linkedin.com/dms-uploads/`.
@@ -616,10 +628,11 @@ Restore current state before importing and persist the updated
 `data/published.json` to the state branch; never commit tokens or private export
 metadata. Importing makes no LinkedIn requests.
 
-Duplicates found at publish time create `data/refresh-requests.json`.
+Duplicates found during editorial publishing create `data/refresh-requests.json`.
 The next **Fetch and Draft** run executes `python main.py refresh-drafts`,
 generates fresh replacements, and creates draft PRs for approval. It never
-publishes unreviewed replacements automatically. Scheduled duplicate entries
+publishes those replacements automatically. The separate automatic news flow
+generates its own source-grounded, duplicate-checked content. Scheduled duplicate entries
 are marked `duplicate` rather than retried forever.
 
 Before a real API post, a `pending` content reservation is checkpointed to the
@@ -638,6 +651,9 @@ set **confirmed_published_draft** to the exact pending draft ID and check
 **profile_post_verified** only after finding that exact post on your profile.
 This persists the confirmed history to the state branch and then dry-runs publishing.
 Do not rerun an old failed workflow: it retains the old YAML and can hide errors.
+For an intentional recovery of a merged draft PR, start a new **Publish Approved**
+run on **main** with its **pr_number**. It re-verifies immutable draft-only content,
+requests production approval, and checks history before any publishing.
 A visible post plus a failed workflow indicates publication and completion
 tracking had different outcomes; it is not permission to publish again.
 
@@ -654,9 +670,10 @@ the shared `linkedin-publish` concurrency group to preserve this protection.
 | `security.yml` | push, PR, weekly cron | pip-audit dependency scanning | Yes |
 | `codeql.yml` | push, PR, weekly cron | CodeQL Python scanning | Public repos only |
 | `dependency-review.yml` | PR | Reviews dependency changes | Public repos with Dependency graph enabled |
-| `fetch-and-draft.yml` | manual / cron (commented) | Fetches news, generates drafts, creates PRs | Manual only |
-| `publish-approved.yml` | PR merge with `approve-post` label | Posts approved drafts to LinkedIn | Requires secrets |
-| `publish-scheduled.yml` | manual / hourly cron (commented) | Publishes due queued posts; optional manual dry-run | Manual only; requires secrets for real publishing |
+| `auto-publish.yml` | weekday 06:00 UTC / manual | Generates and publishes at most one unique news post without approval | Cron enabled; manual dry-run default |
+| `fetch-and-draft.yml` | manual | Fetches news, generates editorial drafts, creates PRs | Manual only |
+| `publish-approved.yml` | merged draft-only PR / manual diagnostics | Waits for production approval, then publishes only this PR's drafts | Requires configured production reviewers |
+| `publish-scheduled.yml` | hourly cron / manual | Publishes already-approved due queue entries; optional dry-run | Cron enabled; no additional approval |
 | `preflight.yml` | manual | Checks LinkedIn auth health | Requires secrets |
 | `token-reminder.yml` | bi-monthly cron | Creates issue if LinkedIn token is expiring | Requires secrets |
 | `copilot-setup-steps.yml` | push to workflow file | Sets up Copilot coding agent environment | Yes |
@@ -758,7 +775,8 @@ The `token-reminder.yml` workflow creates a GitHub issue when your token is with
 | State files missing | First run | Run `python scripts/init.py` |
 | "All models failed" error | Copilot SDK authentication issue | Create a PAT with `copilot` scope and add as `COPILOT_GITHUB_TOKEN` secret. The automatic Actions GITHUB_TOKEN does not support Copilot API. |
 | Draft validation fails | Post too short, banned phrases, PII detected | Check the validation errors in the log output  - the validator lists specific issues |
-| PR not triggering publish | Missing `approve-post` label | Add the label before merging  - the workflow checks for it |
+| Draft PR waiting before publish | Production approval required | Open the run > Review deployments > Approve and deploy |
+| Code/mixed PR publishing skipped | Not a draft-only PR | Expected: only PRs changing draft Markdown files publish |
 | `config.yaml` not found | First run without init | Run `python scripts/init.py` to create from template |
 
 ## Security

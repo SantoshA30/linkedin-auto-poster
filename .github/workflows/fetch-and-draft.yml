@@ -5,9 +5,7 @@
 name: Fetch and Draft
 
 on:
-  # Uncomment the schedule below to enable automated daily runs
-  # schedule:
-  #   - cron: '0 6 * * 1-5'  # Weekdays 06:00 UTC
+  # Manual editorial drafts; auto-publish.yml handles unattended weekday news.
   workflow_dispatch:
     inputs:
       content_focus:

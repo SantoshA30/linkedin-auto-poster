@@ -50,7 +50,7 @@ def request_fresh_draft(store: StateStore, draft_id: str, body: str, metadata: d
 
 def publish_post(
     client: LinkedInClient, store: StateStore, draft_id: str, body: str, metadata: dict,
-    *, dry_run: bool = False, image_mode: str = "auto",
+    *, dry_run: bool = False, image_mode: str = "auto", require_clear_history: bool = False,
 ) -> str | None:
     metadata = dict(metadata)
     sources = metadata.get("source_items") or metadata.get("sources")
@@ -61,7 +61,10 @@ def publish_post(
     if not text or len(text) > 3000:
         raise ValueError("LinkedIn post must contain 1-3000 characters")
     with _file_lock(store.data_dir / "publishing", timeout=600):
-        legacy = {key for key, value in store.load_published().items() if not value.get("body")}
+        history = store.load_published()
+        if require_clear_history and any(entry.get("status") == "pending" for entry in history.values()):
+            raise RuntimeError("Unresolved publish outcome; verify LinkedIn and reconcile before automatic publishing")
+        legacy = {key for key, value in history.items() if not value.get("body")}
         if legacy and not dry_run:
             for path in Path("drafts").rglob("*.md"):
                 post = frontmatter.load(str(path))

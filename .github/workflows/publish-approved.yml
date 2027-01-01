@@ -1,24 +1,22 @@
-# NOTE: This workflow triggers on merged PRs with posting labels.
-# It requires LinkedIn secrets (LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET,
-# LINKEDIN_ACCESS_TOKEN) and will not publish without them.
-# In a template/public repo this is harmless — it exits early when
-# the PR has no posting label. Configure secrets in repo Settings →
-# Secrets before using the approve-post / post-tomorrow / post-monday labels.
 name: Publish Approved
 
 on:
   workflow_dispatch:
     inputs:
+      pr_number:
+        description: "Optional merged draft PR to recover using the latest workflow (requires production approval)"
+        type: string
+        default: ""
       check_image_upload:
         description: "Also register and upload a diagnostic PNG (never creates a post)"
         type: boolean
         default: false
       confirmed_published_draft:
-        description: "Pending draft ID you have verified is already visible on LinkedIn (never republishes)"
+        description: "Pending draft ID verified visible on LinkedIn (never republishes)"
         type: string
         default: ""
       profile_post_verified:
-        description: "I have checked my LinkedIn profile and this exact post is visible"
+        description: "I have checked my profile and this exact post is visible"
         type: boolean
         default: false
   pull_request:
@@ -27,131 +25,185 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
   issues: write
 
-concurrency:
-  group: linkedin-publish
-  cancel-in-progress: false
-
 jobs:
-  publish:
+  inspect:
     if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event.pull_request.merged == true
-      && (
-        contains(github.event.pull_request.labels.*.name, 'approve-post')
-        || contains(github.event.pull_request.labels.*.name, 'post-tomorrow')
-        || contains(github.event.pull_request.labels.*.name, 'post-monday')
-      ))
-    runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["self-hosted","personal-linux"]') }}
+      github.ref == 'refs/heads/main'
+      && ((github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+      || (github.event_name == 'workflow_dispatch' && inputs.pr_number != ''))
+    runs-on: ubuntu-latest
+    outputs:
+      safe: ${{ steps.plan.outputs.safe }}
+      action: ${{ steps.plan.outputs.action }}
+      label: ${{ steps.plan.outputs.label }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
+        with:
+          ref: main
+      - name: Verify merged draft PR and posting action
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ github.event.pull_request.number || inputs.pr_number }}
+          REPOSITORY: ${{ github.repository }}
+        run: python scripts/prepare_pr.py --repo "$REPOSITORY" --pr "$PR_NUM"
+      - name: Alert on unsafe posting request
+        if: steps.plan.outputs.blocked == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          gh issue create --label bug --title "Publishing blocked for PR #$PR_NUM" \
+            --body "A posting label was used on a PR that is not draft-only. No LinkedIn post was created."
+
+  approval:
+    needs: inspect
+    if: needs.inspect.outputs.safe == 'true'
+    runs-on: ubuntu-latest
     environment: production
+    steps:
+      - name: Record publishing approval
+        run: echo "Production reviewer approved this merged LinkedIn draft PR."
+
+  publish:
+    needs: [inspect, approval]
+    if: needs.inspect.outputs.safe == 'true'
+    runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["ubuntu-latest"]') }}
+    concurrency:
+      group: linkedin-publish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
         with:
           ref: main
           fetch-depth: 0
-
-      - name: Restore state from state branch
+      - name: Restore publishing state
         run: |
           if git fetch origin state 2>/dev/null; then
-            git checkout origin/state -- data/ 2>/dev/null || true
-            echo "State restored from state branch"
-          else
-            echo "No state branch yet, using main's state files"
+            git checkout origin/state -- data/
           fi
-
-      - name: Bootstrap state if missing
-        run: |
           mkdir -p data
-          [ -f data/seen.json ]              || echo '[]'  > data/seen.json
-          [ -f data/published.json ]         || echo '[]'  > data/published.json
-          [ -f data/features.json ]          || echo '{}'  > data/features.json
-          [ -f data/known_repos.json ]       || echo '[]'  > data/known_repos.json
-          [ -f data/token_refreshed_at.txt ] || touch data/token_refreshed_at.txt
-
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6
         with:
           python-version: "3.12"
-
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
+        run: pip install -r requirements.txt
       - name: Bootstrap config
         run: '[ -f config.yaml ] || cp config.example.yaml config.yaml'
-
-      - name: Detect posting action
-        if: github.event_name == 'pull_request'
-        id: action
-        run: |
-          LABELS='${{ toJSON(github.event.pull_request.labels.*.name) }}'
-          APPROVE=$(echo "$LABELS" | jq -r 'map(select(. == "approve-post")) | length')
-          TOMORROW=$(echo "$LABELS" | jq -r 'map(select(. == "post-tomorrow")) | length')
-          MONDAY=$(echo "$LABELS" | jq -r 'map(select(. == "post-monday")) | length')
-
-          TOTAL=$((APPROVE + TOMORROW + MONDAY))
-          if [ "$TOTAL" -gt 1 ]; then
-            echo "ERROR: Multiple posting labels found. Use only one."
-            exit 1
-          fi
-
-          if [ "$APPROVE" -gt 0 ]; then
-            echo "action=publish-now" >> $GITHUB_OUTPUT
-          elif [ "$TOMORROW" -gt 0 ]; then
-            echo "action=queue" >> $GITHUB_OUTPUT
-            echo "label=post-tomorrow" >> $GITHUB_OUTPUT
-          elif [ "$MONDAY" -gt 0 ]; then
-            echo "action=queue" >> $GITHUB_OUTPUT
-            echo "label=post-monday" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Verify only draft files changed
-        if: github.event_name == 'pull_request'
-        id: verify
+      - name: Load only the immutable drafts from this PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUM: ${{ github.event.pull_request.number }}
+          PR_NUM: ${{ github.event.pull_request.number || inputs.pr_number }}
           REPOSITORY: ${{ github.repository }}
-          REPO_OWNER: ${{ github.repository_owner }}
+        run: python scripts/prepare_pr.py --repo "$REPOSITORY" --pr "$PR_NUM" --output-dir data/approved-drafts
+      - name: Queue for scheduled publishing
+        if: needs.inspect.outputs.action == 'queue'
+        env:
+          PR_NUM: ${{ github.event.pull_request.number || inputs.pr_number }}
+          LABEL: ${{ needs.inspect.outputs.label }}
         run: |
-          # Use GitHub API for reliable file list (not git diff which uses merged code)
-          CHANGED=$(gh api repos/$REPOSITORY/pulls/$PR_NUM/files --paginate --jq '.[].filename')
-          NON_DRAFT=$(echo "$CHANGED" | grep -vE '^drafts/.+\.md$' | grep -v '^$' || true)
-          if [ -n "$NON_DRAFT" ]; then
-            echo "::error::BLOCKED: Non-draft files changed in PR #$PR_NUM: $NON_DRAFT"
-            echo "safe=false" >> $GITHUB_OUTPUT
-            gh issue create \
-              --title "Security: publish blocked for PR #$PR_NUM" \
-              --body "PR #$PR_NUM was merged with approve-post label but contained non-draft file changes. Publishing was blocked as a security precaution.\n\nChanged files:\n$NON_DRAFT" \
-              --label "bug" \
-              --assignee "$REPO_OWNER" || true
-          else
-            echo "Only draft files changed. Safe to publish."
-            echo "safe=true" >> $GITHUB_OUTPUT
-          fi
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import frontmatter
+          from src.publish_queue import queue_post
 
+          for entry in json.loads(Path("data/approved-pr.json").read_text()):
+              post = frontmatter.load(entry["snapshot_path"])
+              draft_id = post.get("draft_id", Path(entry["draft_path"]).stem)
+              queue_post(
+                  draft_id, entry["draft_path"], int(os.environ["PR_NUM"]), os.environ["LABEL"],
+                  content_sha256=entry["content_sha256"],
+              )
+          PY
+      - name: Publish approved drafts
+        if: needs.inspect.outputs.action == 'publish-now'
+        id: publish
+        env:
+          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+        run: |
+          if OUTPUT=$(python main.py publish --drafts-dir data/approved-drafts 2>&1); then
+            STATUS=0
+          else
+            STATUS=$?
+          fi
+          printf '%s\n' "$OUTPUT"
+          if [ "$STATUS" -ne 0 ]; then
+            exit "$STATUS"
+          fi
+          PUBLISHED=$(printf '%s\n' "$OUTPUT" | grep -oP 'Published \K\d+' || true)
+          if [ -z "$PUBLISHED" ]; then
+            echo "::error::Publish command returned no publish-count summary"
+            exit 1
+          fi
+          echo "published_count=$PUBLISHED" >> $GITHUB_OUTPUT
+      - name: Persist publishing state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          python scripts/stage_state.py
+          if ! git diff --cached --quiet; then
+            git commit -m "state: update approved publishing"
+            git push origin HEAD:refs/heads/state --force
+          fi
+      - name: Alert on publishing or completion failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ github.event.pull_request.number || inputs.pr_number }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          gh issue create --label bug \
+            --title "Publishing or completion tracking failed for PR #$PR_NUM" \
+            --body "Check https://github.com/$REPOSITORY/actions/runs/$RUN_ID and the LinkedIn profile before retrying. A failed job does not prove that the post was not published."
+
+  diagnostics:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pr_number == ''
+    runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["ubuntu-latest"]') }}
+    concurrency:
+      group: linkedin-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Restore publishing state
+        run: |
+          if git fetch origin state 2>/dev/null; then
+            git checkout origin/state -- data/
+          fi
+          mkdir -p data
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Bootstrap config
+        run: '[ -f config.yaml ] || cp config.example.yaml config.yaml'
       - name: Reconcile manually confirmed published post
-        if: github.event_name == 'workflow_dispatch' && inputs.confirmed_published_draft != ''
+        if: inputs.confirmed_published_draft != ''
         env:
           DRAFT_ID: ${{ inputs.confirmed_published_draft }}
           PROFILE_POST_VERIFIED: ${{ inputs.profile_post_verified }}
         run: |
           if [ "$PROFILE_POST_VERIFIED" != "true" ]; then
-            echo "::error::Confirm that this exact post is visible on your LinkedIn profile first"
+            echo "::error::Verify this exact post is visible on LinkedIn first"
             exit 1
           fi
           python main.py reconcile-post --confirmed-published -- "$DRAFT_ID"
-
       - name: Validate publishing without posting
-        if: github.event_name == 'workflow_dispatch'
         run: |
           python main.py fetch
           python main.py publish --dry-run
-
       - name: Diagnose image upload without posting
-        if: github.event_name == 'workflow_dispatch' && inputs.check_image_upload
+        if: inputs.check_image_upload
         env:
           LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
@@ -162,104 +214,10 @@ jobs:
           from src.linkedin.client import LinkedInClient
 
           image = create_post_image(
-              "Image upload diagnostic",
-              "AI pipeline:\n- Validate registration\n- Validate PNG upload",
-              mode="card",
+              "Image upload diagnostic", "AI pipeline:\n- Validate registration\n- Validate PNG upload", mode="card",
           )
           if image is None:
               raise RuntimeError("Diagnostic image was not generated")
           LinkedInClient().upload_image(image)
-          print("Image registration and upload succeeded. No LinkedIn post created.")
+          print("Image upload succeeded. No LinkedIn post created.")
           PY
-
-      - name: Queue for scheduled publishing
-        if: github.event_name == 'pull_request' && steps.action.outputs.action == 'queue' && steps.verify.outputs.safe == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUM: ${{ github.event.pull_request.number }}
-          LABEL: ${{ steps.action.outputs.label }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          # Find draft files from this PR
-          DRAFTS=$(gh api repos/$REPOSITORY/pulls/$PR_NUM/files --jq '.[].filename | select(startswith("drafts/"))')
-
-          for DRAFT in $DRAFTS; do
-            DRAFT_ID=$(basename "$DRAFT" .md)
-            python -c "
-          from src.publish_queue import queue_post
-          queue_post('$DRAFT_ID', '$DRAFT', $PR_NUM, '$LABEL')
-          print(f'Queued {\"$DRAFT_ID\"} with label {\"$LABEL\"}')
-          "
-          done
-
-      - name: Publish approved drafts
-        if: github.event_name == 'pull_request' && steps.action.outputs.action == 'publish-now' && steps.verify.outputs.safe == 'true'
-        id: publish
-        env:
-          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
-          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
-          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
-        run: |
-          if OUTPUT=$(python main.py publish 2>&1); then
-            STATUS=0
-          else
-            STATUS=$?
-          fi
-          printf '%s\n' "$OUTPUT"
-          if [ "$STATUS" -ne 0 ]; then
-            exit "$STATUS"
-          fi
-          # Extract publish count
-          PUBLISHED=$(printf '%s\n' "$OUTPUT" | grep -oP 'Published \K\d+' || true)
-          if [ -z "$PUBLISHED" ]; then
-            echo "::error::Publish command returned no publish-count summary"
-            exit 1
-          fi
-          echo "published_count=$PUBLISHED" >> $GITHUB_OUTPUT
-
-      - name: Push state to state branch
-        if: github.event_name == 'pull_request' && steps.verify.outputs.safe == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          python scripts/stage_state.py
-          git diff --cached --quiet && exit 0
-
-          git commit -m "state: update published $(date -u +%Y-%m-%d)"
-
-          # Push to unprotected state branch (bypasses main's ruleset)
-          for i in 1 2 3; do
-            if git push origin HEAD:refs/heads/state --force 2>/dev/null; then
-              echo "State pushed to state branch on attempt $i"
-              exit 0
-            fi
-            echo "State push failed (attempt $i), retrying..."
-            sleep 2
-          done
-          echo "::warning::State push failed after 3 attempts"
-
-      - name: Alert on publish failure
-        if: github.event_name == 'pull_request' && (steps.publish.outputs.published_count == '0' || failure())
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUM: ${{ github.event.pull_request.number }}
-          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
-          SERVER_URL: ${{ github.server_url }}
-          REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          REPO_OWNER: ${{ github.repository_owner }}
-        run: |
-          REASON="unknown"
-          if [ "$PUBLISH_OUTCOME" = "failure" ]; then
-            REASON="Publish step failed (check logs)"
-          else
-            REASON="0 posts published (token may be expired or draft not found)"
-          fi
-
-          BODY="PR #${PR_NUM} was merged with approve-post label but **no post was published to LinkedIn**."$'\n\n'"**Reason:** $REASON"$'\n\n'"**Action required:**"$'\n'"1. Check the [workflow run logs](${SERVER_URL}/${REPOSITORY}/actions/runs/${RUN_ID})"$'\n'"2. If token expired: re-run \`scripts/linkedin_setup.py\` and update \`LINKEDIN_ACCESS_TOKEN\` secret"$'\n'"3. To retry: run \`python main.py publish\` locally with valid credentials"
-          gh issue create \
-            --title "Publish failed: $PR_TITLE" \
-            --body "$BODY" \
-            --label "bug" \
-            --assignee "$REPO_OWNER"

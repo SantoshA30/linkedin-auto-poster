@@ -4,10 +4,8 @@
 name: Publish Scheduled Posts
 
 on:
-  # Schedule disabled — template repo has no secrets configured.
-  # Uncomment to enable hourly publishing once secrets are set.
-  # schedule:
-  #   - cron: '0 * * * *'  # Every hour, check for due posts
+  schedule:
+    - cron: '0 * * * *'  # Check previously approved queued posts hourly
   workflow_dispatch:
     inputs:
       dry_run:
@@ -24,8 +22,8 @@ concurrency:
 
 jobs:
   publish-due:
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["self-hosted","personal-linux"]') }}
-    environment: production
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
         with:

@@ -1,0 +1,64 @@
+name: Auto Publish News
+
+on:
+  schedule:
+    - cron: '0 6 * * 1-5'  # Weekdays 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Generate and validate without posting
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: linkedin-publish
+  cancel-in-progress: false
+
+jobs:
+  auto-publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Restore publishing state
+        run: |
+          if git fetch origin state 2>/dev/null; then
+            git checkout origin/state -- data/
+          fi
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Bootstrap config
+        run: |
+          [ -f config.yaml ] || cp config.example.yaml config.yaml
+          mkdir -p data
+      - name: Set up blocked names
+        env:
+          BLOCKED_NAMES: ${{ secrets.BLOCKED_NAMES }}
+        run: |
+          if [ -n "$BLOCKED_NAMES" ]; then
+            printf '%s\n' "$BLOCKED_NAMES" > data/blocked-names.txt
+          fi
+      - name: Generate and publish unique news
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python main.py auto-post --max-posts 1 --dry-run
+          else
+            python main.py auto-post --max-posts 1
+          fi
