@@ -331,6 +331,21 @@ publish-approved.yml triggers:
   4. On failure: creates a GitHub issue alert
 ```
 
+Both publishing workflows create a missing `config.yaml` from
+`config.example.yaml` on the runner; an existing config is left unchanged.
+Local `config.yaml` is ignored by Git and is not uploaded to GitHub Actions.
+
+To schedule a post, add `post-tomorrow` or `post-monday` to a draft-only PR before
+merging it. Use only one posting label. **Publish Scheduled Posts** publishes
+only queued posts whose scheduled time has arrived; it does not generate drafts.
+Its hourly schedule is disabled until you uncomment it in
+`.github/workflows/publish-scheduled.yml`.
+
+For a safe manual check, open **Actions > Publish Scheduled Posts > Run workflow**
+and enable **dry_run**. This previews due posts and skips saving state without
+posting to LinkedIn. The option defaults to **false**, preserving real publishing
+for normal manual runs.
+
 #### g. Which workflows run by default
 
 These workflows run on every push/PR:
@@ -355,7 +370,7 @@ All other workflows require secrets or manual setup (see the table below).
 
 | What you see | What's wrong | Fix |
 |---|---|---|
-| `config.yaml not found` | Didn't run init | `python scripts/init.py` |
+| `config.yaml not found` | Local setup missing or an old publishing workflow | Run `python scripts/init.py` locally; use the updated publishing workflows, which bootstrap config on the runner |
 | `All models failed` | No Copilot auth | Run `gh auth login` or set `COPILOT_GITHUB_TOKEN` in `.env` |
 | `No candidates to draft` | No matching news items | Lower `standalone_threshold` in config.yaml or check your `include_keywords` |
 | `Missing LINKEDIN_ACCESS_TOKEN` | Didn't run OAuth setup | `python scripts/linkedin_setup.py` |
@@ -505,6 +520,7 @@ linkedin-auto-poster/
 | `dependency-review.yml` | PR | Reviews dependency changes | Public repos with Dependency graph enabled |
 | `fetch-and-draft.yml` | manual / cron (commented) | Fetches news, generates drafts, creates PRs | Manual only |
 | `publish-approved.yml` | PR merge with `approve-post` label | Posts approved drafts to LinkedIn | Requires secrets |
+| `publish-scheduled.yml` | manual / hourly cron (commented) | Publishes due queued posts; optional manual dry-run | Manual only; requires secrets for real publishing |
 | `preflight.yml` | manual | Checks LinkedIn auth health | Requires secrets |
 | `token-reminder.yml` | bi-monthly cron | Creates issue if LinkedIn token is expiring | Requires secrets |
 | `copilot-setup-steps.yml` | push to workflow file | Sets up Copilot coding agent environment | Yes |

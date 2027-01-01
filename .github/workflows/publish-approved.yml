@@ -64,6 +64,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Bootstrap config
+        run: '[ -f config.yaml ] || cp config.example.yaml config.yaml'
+
       - name: Detect posting action
         id: action
         run: |
