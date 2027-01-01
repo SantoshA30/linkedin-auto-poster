@@ -156,10 +156,10 @@ OUTPUT JSON SCHEMA:
 def _build_user_prompt(
     item: NewsItem, score: int, feature_event: FeatureEvent | None,
     progression_summary: str | None, article_text: str | None = None,
-    evidence: dict | None = None,
+    evidence: dict | None = None, *, autonomous: bool = False,
 ) -> str:
     """Build the user prompt with the news item context."""
-    prompt = f"""This update is context for YOUR post. Do NOT write a product
+    guidance = """This update is context for YOUR post. Do NOT write a product
 announcement. Instead, use this news as a trigger to share your experience and
 opinion as someone who works with this technology daily.
 
@@ -176,7 +176,16 @@ DO write: "I have deployed X in production for three customers. Here is what I l
 The news item below is your CONTEXT, not your topic. Your topic is your experience.
 GROUNDEDNESS: Only make technical claims that are supported by the source data
 or that you can attribute to known expertise. Do not invent features,
-behaviors, or limitations that are not in the source.
+behaviors, or limitations that are not in the source."""
+    if autonomous:
+        guidance = """Write a source-grounded LinkedIn news post, not a personal anecdote.
+Use a concise hook, three concrete takeaway bullets and a grounded closing opinion.
+Distinguish source facts from recommendations. Do not invent personal experience,
+customer stories, deployment results or metrics. Never copy the source author's
+first-person claims into the member's voice. Use only source-supported technical
+claims and keep the post within the required length and hashtag limits."""
+
+    prompt = f"""{guidance}
 
 <SOURCE_DATA>
 TITLE: {item.title}
@@ -404,8 +413,9 @@ def generate_draft(
     if require_evidence and not source_article:
         logger.error("Skipping autonomous draft: could not retrieve source article %s", item.link)
         return None
+    autonomous_guidance = ""
     if require_evidence:
-        system_prompt += (
+        autonomous_guidance = (
             "\nFor this autonomous news post, use source-supported facts and practical recommendations. "
             "Do not attribute the source author's experience to the member. "
             "Do not claim personal observations, deployments, incidents, past projects or lessons learned. "
@@ -413,6 +423,7 @@ def generate_draft(
             "never for observations, habits, memories or first-hand experience. "
             "Prefer a short hook and three specific takeaway bullets."
         )
+        system_prompt += autonomous_guidance
 
     from src.feeds.research_agent import gather_evidence_sync
 
@@ -435,7 +446,7 @@ def generate_draft(
 
     user_prompt = _build_user_prompt(
         item, score, feature_event, progression_summary,
-        article_text=article_text, evidence=evidence,
+        article_text=article_text, evidence=evidence, autonomous=require_evidence,
     )
     if require_evidence:
         user_prompt += (
@@ -454,7 +465,7 @@ def generate_draft(
         user_prompt += f"\n\n{memory}"
 
     source_ctx = f"{item.title}: {item.summary[:200]}"
-    critic_system = _build_critic_prompt(source_ctx, evidence=evidence)
+    critic_system = _build_critic_prompt(source_ctx, evidence=evidence) + autonomous_guidance
 
     for attempt in range(2):
         try:

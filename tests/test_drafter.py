@@ -1,5 +1,6 @@
 """Tests for LinkedIn post drafter."""
 
+import json
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
@@ -11,18 +12,18 @@ from src.feeds.fetcher import NewsItem
 
 
 @pytest.mark.parametrize(
-    "claim,require_evidence",
+    "claim,require_evidence,use_critique",
     [
-        ("Saw the model demo at a launch event.", True),
-        ("I've learned the hard way after a late-night incident.", True),
-        ("When I deployed the model, the migration failed.", True),
-        ("I've felt that friction firsthand when scaling AI workloads.", True),
-        ("The announcement lists product updates. Saw the demos at an event.", True),
-        ("I tested the model in a previous project.", False),
+        ("Saw the model demo at a launch event.", True, False),
+        ("I've learned the hard way after a late-night incident.", True, False),
+        ("When I deployed the model, the migration failed.", True, True),
+        ("I've felt that friction firsthand when scaling AI workloads.", True, False),
+        ("The announcement lists product updates. Saw the demos at an event.", True, False),
+        ("I tested the model in a previous project.", False, False),
     ],
 )
 def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
-    tmp_path, monkeypatch, claim, require_evidence,
+    tmp_path, monkeypatch, claim, require_evidence, use_critique,
 ):
     from src.drafts import drafter
 
@@ -49,9 +50,18 @@ def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
         "Which task would you put in the first evaluation set?\n\n"
         "#AI #DevOps #CloudArchitecture"
     )
+    first_body = claim + "\n\n" + body
     pipeline = Mock(side_effect=[
-        ({"body": claim + "\n\n" + body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]}, None, {}),
-        ({"body": body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]}, None, {}),
+        (
+            {"body": body if use_critique else first_body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]},
+            json.dumps({"rewrite": first_body}) if use_critique else None,
+            {},
+        ),
+        (
+            {"body": body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]},
+            json.dumps({"rewrite": body}) if use_critique else None,
+            {},
+        ),
     ])
     monkeypatch.setattr(drafter, "run_pipeline_sync", pipeline)
     item = NewsItem("AI model release", "An AI model release", "https://example.com/ai", datetime.now(UTC))
