@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from urllib.parse import urlparse
 
@@ -130,6 +131,8 @@ class LinkedInClient:
         Returns:
             LinkedIn post URN string, or None on dry run.
         """
+        if image_asset:
+            text = image_commentary(text, article_url)
         self.ensure_access_token()
         person_urn = self.get_person_urn()
 
@@ -139,19 +142,20 @@ class LinkedInClient:
             "shareMediaCategory": "NONE",
         }
 
-        if article_url:
+        if image_asset:
+            share_content["shareMediaCategory"] = "IMAGE"
+            share_content["media"] = [{
+                "status": "READY",
+                "media": image_asset,
+                "title": {"text": article_title or ""},
+            }]
+        elif article_url:
             share_content["shareMediaCategory"] = "ARTICLE"
             share_content["media"] = [{
                 "status": "READY",
                 "originalUrl": article_url,
                 "title": {"text": article_title or ""},
             }]
-        if image_asset:
-            if article_url:
-                share_content["media"][0]["media"] = image_asset
-            else:
-                share_content["shareMediaCategory"] = "IMAGE"
-                share_content["media"] = [{"status": "READY", "media": image_asset}]
 
         payload: dict = {
             "author": person_urn,
@@ -255,9 +259,20 @@ class LinkedInClient:
                 time.sleep(5 * (attempt + 1))
                 continue
 
+            logger.error("Unexpected LinkedIn post response (HTTP %d): %s", resp.status_code, resp.text[:1000])
             resp.raise_for_status()
 
         raise LinkedInAPIError(f"Failed after {retries + 1} attempts: {resp.status_code} {resp.text}")
+
+
+def image_commentary(text: str, source_url: str | None) -> str:
+    """Keep a clickable source in native image posts without exceeding the limit."""
+    urls = {url.rstrip(".,);]") for url in re.findall(r"https?://\S+", text)}
+    if source_url and source_url not in urls:
+        text = f"{text.rstrip()}\n\nSource: {source_url}"
+    if not text.strip() or len(text) > 3000:
+        raise ValueError("LinkedIn image post including its source must contain 1-3000 characters")
+    return text
 
 
 class LinkedInAuthError(Exception):

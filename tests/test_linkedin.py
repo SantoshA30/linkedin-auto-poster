@@ -170,7 +170,7 @@ class TestLinkedInClient:
         "https://www.linkedin.com/dms-uploads/test",
     ])
     @responses.activate
-    def test_image_upload_and_article_keep_source_attachment(self, upload_url):
+    def test_image_upload_uses_image_media_and_keeps_clickable_source(self, upload_url):
         client = LinkedInClient(access_token="test-token")
         client.person_urn = "urn:li:person:abc"
         responses.add(
@@ -191,9 +191,31 @@ class TestLinkedInClient:
         client.create_post("Review this plan", article_url="https://example.com", image_asset=asset)
         payload = json.loads(responses.calls[-1].request.body)
         share = payload["specificContent"]["com.linkedin.ugc.ShareContent"]
-        assert share["shareMediaCategory"] == "ARTICLE"
-        assert share["media"][0]["originalUrl"] == "https://example.com"
+        assert share["shareMediaCategory"] == "IMAGE"
+        assert "originalUrl" not in share["media"][0]
+        assert share["shareCommentary"]["text"] == "Review this plan\n\nSource: https://example.com"
         assert share["media"][0]["media"] == asset
+
+    @responses.activate
+    def test_image_post_does_not_duplicate_an_existing_source(self):
+        client = LinkedInClient(access_token="test-token")
+        client.person_urn = "urn:li:person:abc"
+        responses.add(
+            responses.POST, "https://api.linkedin.com/v2/ugcPosts", status=201,
+            headers={"x-restli-id": "urn:li:share:1"},
+        )
+        text = "Technical notes\n\nSource: https://example.com/article"
+        client.create_post(text, article_url="https://example.com/article", image_asset="urn:li:digitalmediaAsset:1")
+        share = json.loads(responses.calls[-1].request.body)["specificContent"]["com.linkedin.ugc.ShareContent"]
+        assert share["shareCommentary"]["text"] == text
+
+    @responses.activate
+    def test_image_post_source_overflow_fails_before_posting(self):
+        client = LinkedInClient(access_token="test-token")
+        client.person_urn = "urn:li:person:abc"
+        with pytest.raises(ValueError, match="including its source"):
+            client.create_post("x" * 3000, article_url="https://example.com", image_asset="urn:li:digitalmediaAsset:1")
+        assert len(responses.calls) == 0
 
     @pytest.mark.parametrize("upload_url", [
         "https://example.com/collect",

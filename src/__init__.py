@@ -177,7 +177,7 @@ class StateStore:
             self._save_unlocked(self.published_path, data)
 
     def release_pending_post(self, draft_id: str) -> None:
-        """Release only an unresolved reservation after manual profile verification."""
+        """Release a pending reservation after definitive rejection or manual profile verification."""
         with _file_lock(self.published_path):
             data = self._read_published()
             if data.get(draft_id, {}).get("status") != "pending":

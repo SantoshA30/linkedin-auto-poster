@@ -616,7 +616,10 @@ takeaways, rather than inventing diagrams, statistics, or claims. resvg renders
 them locally; no paid image API, stock photos, or third-party artwork is used.
 Long excerpts are shortened with an ellipsis. Upload errors stop publishing.
 The existing OAuth flow and `/v2/ugcPosts` endpoint remain unchanged. Source
-links remain article attachments, including when an image asset is supplied.
+links remain article attachments for text/article shares. Image posts use the
+documented `IMAGE` media category and retain a clickable `Source:` link in the
+post text, rather than mixing article and image media. The combined text and
+source must fit LinkedIn's 3000-character limit.
 Images are rendered at publishing time; review the title and lists in the PR.
 
 **Duplicate prevention**
@@ -624,11 +627,14 @@ Images are rendered at publishing time; review the title and lists in the PR.
 Immediate and scheduled publishing share the same content gate and GitHub
 Actions concurrency group. Published history now stores full bodies plus SHA-256
 fingerprints in `data/published.json` on the state branch. Normalization ignores
-case, whitespace, punctuation, emoji, URLs, and hashtags. Exact content matches
+case, whitespace, punctuation, emoji, URLs, source-attribution lines, and hashtags. Exact content matches
 and near matches (token overlap or sequence similarity at least 0.85, with
 length guards) are skipped even when draft IDs differ. Draft generation checks
 this history too and retries once with instructions for a different angle.
 Corrupt history fails closed rather than silently treating it as empty.
+Definitive HTTP 400/422 validation rejections release only the failed reservation
+and remain workflow failures with response details. Timeouts, 5xx responses and
+other uncertain outcomes keep the reservation and still require reconciliation.
 
 Legacy records are backfilled from available original draft files before real
 publishing. Old posts without stored bodies cannot be fully compared. Ordinary

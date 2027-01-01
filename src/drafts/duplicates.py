@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 
 def normalize_content(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold()
+    text = re.sub(r"(?m)^\s*source:\s*https?://\S+\s*$", " ", text)
     text = re.sub(r"https?://\S+|#\w+", " ", text)
     return " ".join(re.findall(r"[^\W_]+", text, re.UNICODE))
 

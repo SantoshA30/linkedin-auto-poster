@@ -9,10 +9,11 @@ import sys
 from pathlib import Path
 
 import frontmatter
+import requests
 
 from src import StateStore, _file_lock
 from src.drafts.presentation import create_post_image
-from src.linkedin.client import LinkedInClient
+from src.linkedin.client import LinkedInClient, image_commentary
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,8 @@ def publish_post(
             or metadata.get("title") or "Technical notes"
         )
         image = create_post_image(title, text, metadata.get("image_mode", image_mode))
+        if image:
+            text = image_commentary(text, metadata.get("source_url"))
         if dry_run:
             logger.info("DRY RUN: %s, %d chars, image=%s", draft_id, len(text), bool(image))
             return None
@@ -95,10 +98,19 @@ def publish_post(
         store.reserve_post(draft_id, text, metadata.get("source_url", ""))
         checkpoint_history()
         # A timeout/5xx may mean the post exists. Leave the durable reservation for manual reconciliation.
-        urn = client.create_post(
-            text, article_url=metadata.get("source_url") or None, article_title=title,
-            image_asset=asset, retry_ambiguous=False,
-        )
+        try:
+            urn = client.create_post(
+                text, article_url=metadata.get("source_url") or None, article_title=title,
+                image_asset=asset, retry_ambiguous=False,
+            )
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code in {400, 422}:
+                try:
+                    store.release_pending_post(draft_id)
+                    checkpoint_history()
+                except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError):
+                    logger.exception("Failed to persist the rejected reservation release; reconciliation required")
+            raise
         if not urn:
             raise RuntimeError("LinkedIn returned no post URN; reconcile the pending reservation before retrying")
         store.mark_published(

@@ -12,6 +12,7 @@ from unittest.mock import Mock
 
 import frontmatter
 import pytest
+import requests
 import yaml
 from click.testing import CliRunner
 
@@ -80,6 +81,53 @@ def test_duplicate_ignores_formatting_hashtags_and_emoji(tmp_path):
     assert store.find_duplicate(BODY.upper() + " \U0001f680 #DevOps", "different") == "one"
     assert similar_content(BODY, BODY.replace("accidental deletion", "unintended deletion"))
     assert not similar_content(BODY, "Kubernetes pods need CPU requests to schedule correctly. " * 5)
+
+
+def test_duplicate_ignores_image_source_attribution_even_for_short_posts(tmp_path):
+    store = StateStore(tmp_path)
+    body = "Check AI tool permissions before connecting."
+    store.mark_published(
+        "one", "urn:li:share:one", "https://example.com", body=body + "\n\nSource: https://example.com",
+    )
+    assert store.find_duplicate(body, "new") == "one"
+
+
+@pytest.mark.parametrize("status", [400, 422, 500, None])
+def test_publish_releases_only_definitively_rejected_reservations(tmp_path, status):
+    store = StateStore(tmp_path)
+    store.mark_published("old", "urn:li:share:old", "", body="Previously published different content")
+    before = store.load_published()
+    client = Mock()
+    if status is None:
+        error = requests.Timeout("outcome unknown")
+    else:
+        response = requests.Response()
+        response.status_code = status
+        error = requests.HTTPError(f"HTTP {status}", response=response)
+    client.create_post.side_effect = error
+    with pytest.raises(type(error)):
+        publish_post(client, store, "new", BODY, {}, image_mode="none")
+    history = store.load_published()
+    if status in {400, 422}:
+        assert history == before
+        assert store.find_duplicate(BODY, "new") is None
+    else:
+        assert history["new"]["status"] == "pending"
+        assert history["old"] == before["old"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_image_source_overflow_never_uploads_or_reserves(tmp_path, dry_run):
+    store = StateStore(tmp_path)
+    client = Mock()
+    with pytest.raises(ValueError, match="including its source"):
+        publish_post(
+            client, store, "new", "x" * 3000, {"source_url": "https://example.com"},
+            image_mode="card", dry_run=dry_run,
+        )
+    assert store.load_published() == {}
+    client.upload_image.assert_not_called()
+    client.create_post.assert_not_called()
 
 
 def test_duplicate_is_skipped_and_requested_as_unapproved_replacement(tmp_path):
