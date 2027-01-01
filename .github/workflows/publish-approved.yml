@@ -7,6 +7,12 @@
 name: Publish Approved
 
 on:
+  workflow_dispatch:
+    inputs:
+      check_image_upload:
+        description: "Also register and upload a diagnostic PNG (never creates a post)"
+        type: boolean
+        default: false
   pull_request:
     types: [closed]
     branches: [main]
@@ -22,12 +28,13 @@ concurrency:
 jobs:
   publish:
     if: >-
-      github.event.pull_request.merged == true
+      github.event_name == 'workflow_dispatch'
+      || (github.event.pull_request.merged == true
       && (
         contains(github.event.pull_request.labels.*.name, 'approve-post')
         || contains(github.event.pull_request.labels.*.name, 'post-tomorrow')
         || contains(github.event.pull_request.labels.*.name, 'post-monday')
-      )
+      ))
     runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["self-hosted","personal-linux"]') }}
     environment: production
     steps:
@@ -68,6 +75,7 @@ jobs:
         run: '[ -f config.yaml ] || cp config.example.yaml config.yaml'
 
       - name: Detect posting action
+        if: github.event_name == 'pull_request'
         id: action
         run: |
           LABELS='${{ toJSON(github.event.pull_request.labels.*.name) }}'
@@ -92,6 +100,7 @@ jobs:
           fi
 
       - name: Verify only draft files changed
+        if: github.event_name == 'pull_request'
         id: verify
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -115,8 +124,34 @@ jobs:
             echo "safe=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: Validate publishing without posting
+        if: github.event_name == 'workflow_dispatch'
+        run: python main.py publish --dry-run
+
+      - name: Diagnose image upload without posting
+        if: github.event_name == 'workflow_dispatch' && inputs.check_image_upload
+        env:
+          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          from src.drafts.presentation import create_post_image
+          from src.linkedin.client import LinkedInClient
+
+          image = create_post_image(
+              "Image upload diagnostic",
+              "AI pipeline:\n- Validate registration\n- Validate PNG upload",
+              mode="card",
+          )
+          if image is None:
+              raise RuntimeError("Diagnostic image was not generated")
+          LinkedInClient().upload_image(image)
+          print("Image registration and upload succeeded. No LinkedIn post created.")
+          PY
+
       - name: Queue for scheduled publishing
-        if: steps.action.outputs.action == 'queue' && steps.verify.outputs.safe == 'true'
+        if: github.event_name == 'pull_request' && steps.action.outputs.action == 'queue' && steps.verify.outputs.safe == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -136,21 +171,32 @@ jobs:
           done
 
       - name: Publish approved drafts
-        if: steps.action.outputs.action == 'publish-now' && steps.verify.outputs.safe == 'true'
+        if: github.event_name == 'pull_request' && steps.action.outputs.action == 'publish-now' && steps.verify.outputs.safe == 'true'
         id: publish
         env:
           LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
         run: |
-          OUTPUT=$(python main.py publish 2>&1)
-          echo "$OUTPUT"
+          if OUTPUT=$(python main.py publish 2>&1); then
+            STATUS=0
+          else
+            STATUS=$?
+          fi
+          printf '%s\n' "$OUTPUT"
+          if [ "$STATUS" -ne 0 ]; then
+            exit "$STATUS"
+          fi
           # Extract publish count
-          PUBLISHED=$(echo "$OUTPUT" | grep -oP 'Published \K\d+')
-          echo "published_count=${PUBLISHED:-0}" >> $GITHUB_OUTPUT
+          PUBLISHED=$(printf '%s\n' "$OUTPUT" | grep -oP 'Published \K\d+' || true)
+          if [ -z "$PUBLISHED" ]; then
+            echo "::error::Publish command returned no publish-count summary"
+            exit 1
+          fi
+          echo "published_count=$PUBLISHED" >> $GITHUB_OUTPUT
 
       - name: Push state to state branch
-        if: steps.verify.outputs.safe == 'true'
+        if: github.event_name == 'pull_request' && steps.verify.outputs.safe == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -171,7 +217,7 @@ jobs:
           echo "::warning::State push failed after 3 attempts"
 
       - name: Alert on publish failure
-        if: steps.publish.outputs.published_count == '0' || failure()
+        if: github.event_name == 'pull_request' && (steps.publish.outputs.published_count == '0' || failure())
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_TITLE: ${{ github.event.pull_request.title }}

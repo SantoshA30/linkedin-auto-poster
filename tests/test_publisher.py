@@ -1,11 +1,16 @@
 """Presentation and duplicate-safe publishing regression tests."""
 
 import json
+import os
+import shutil
 import struct
+import subprocess
+from pathlib import Path
 from unittest.mock import Mock
 
 import frontmatter
 import pytest
+import yaml
 from click.testing import CliRunner
 
 from main import main
@@ -25,6 +30,43 @@ BODY = (
 @pytest.fixture(autouse=True)
 def isolate_actions_checkpoint(monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("bash") is None, reason="Actions uses Linux Bash")
+@pytest.mark.parametrize(
+    "status,output,expected_status",
+    [(7, "Image upload failed with HTTP 403", 7),
+     (0, "Published 0 posts, skipped 1", 0),
+     (0, "Unexpected missing summary", 1)],
+)
+def test_publish_step_logs_failures_and_preserves_exit_status(tmp_path, status, output, expected_status):
+    workflow = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "publish-approved.yml").read_text()
+    )
+    script = next(step["run"] for step in workflow["jobs"]["publish"]["steps"] if step.get("id") == "publish")
+    binary = tmp_path / "python"
+    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_OUTPUT" >&2\nexit "$FAKE_STATUS"\n')
+    binary.chmod(0o755)
+    result_file = tmp_path / "outputs"
+    result = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", script],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_OUTPUT": output,
+            "FAKE_STATUS": str(status),
+            "GITHUB_OUTPUT": str(result_file),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert output in result.stdout
+    assert result.returncode == expected_status
+    if expected_status == 0:
+        assert result_file.read_text().strip() == "published_count=0"
+    else:
+        assert not result_file.exists()
 
 
 def test_duplicate_ignores_formatting_hashtags_and_emoji(tmp_path):

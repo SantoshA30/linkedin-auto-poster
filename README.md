@@ -559,6 +559,14 @@ merging; this workflow does not publish to LinkedIn by itself.
 
 **Presentation**
 
+**Publishing diagnostics:** manually run **Actions → Publish Approved → Run workflow**
+to validate with `--dry-run`. Enable **check_image_upload** to additionally register
+and upload a diagnostic PNG using the existing LinkedIn secrets. This creates an
+unused image asset, not a profile post; manual runs never queue posts, create posts,
+or push publishing state. Live publishing failures print the captured Python error
+and retain its exit code. Do not retry a failed live run until any pending outcome
+has been checked and reconciled.
+
 LinkedIn UGC posts use plain text, not Markdown styling. Drafts use a strong
 opening, short mobile-friendly paragraphs, blank lines, appropriate lists, and
 3–5 relevant hashtags. The updated voice permits at most two simple relevant
