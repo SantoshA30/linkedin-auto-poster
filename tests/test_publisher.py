@@ -425,7 +425,8 @@ def test_auto_card_override_requires_image_without_changing_config(auto_news, mo
 @pytest.mark.parametrize("mode", [None, "none"])
 def test_auto_no_image_honors_config_or_explicit_override(auto_news, monkeypatch, mode):
     item, client = auto_news
-    Path("config.yaml").write_text(f"feeds: []\npublish:\n  image_mode: {'none' if mode is None else 'card'}\n")
+    config = Path("config.yaml")
+    config.write_text(config.read_text() + f"publish:\n  image_mode: {'none' if mode is None else 'card'}\n")
     monkeypatch.setattr("src.drafts.drafter.generate_draft", lambda *args, **kwargs: _auto_draft(item))
     args = ["auto-post"] + (["--image-mode", mode] if mode else [])
     result = CliRunner().invoke(main, args)

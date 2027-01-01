@@ -35,7 +35,8 @@ def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
     body = (
         "A new AI model is a useful reason to revisit the evaluation plan. "
         "A launch announcement does not answer which model fits a particular task. "
-        "Start with the work that the application actually needs to do.\n\n"
+        "Start with the work that the application actually needs to do. "
+        "Evaluate the same inputs whenever the model changes.\n\n"
         "- Keep a small set of representative tasks with expected answers. "
         "Compare model responses against those answers before changing an application.\n\n"
         "- Measure the complete request path, including retrieval and tool calls. "
