@@ -1,13 +1,12 @@
 """Presentation and duplicate-safe publishing regression tests."""
 
-import io
 import json
+import struct
 from unittest.mock import Mock
 
 import frontmatter
 import pytest
 from click.testing import CliRunner
-from PIL import Image
 
 from main import main
 from src import StateStore
@@ -21,6 +20,11 @@ BODY = (
     "A separate approval protects production from accidental deletion. "
     "This makes the deployment decision explicit rather than hidden in a build log."
 )
+
+
+@pytest.fixture(autouse=True)
+def isolate_actions_checkpoint(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
 
 def test_duplicate_ignores_formatting_hashtags_and_emoji(tmp_path):
@@ -87,10 +91,18 @@ def test_original_image_is_selected_for_technical_lists_not_narratives():
     assert create_post_image("A reflection", BODY) is None
     content = create_post_image("Terraform review", "Terraform workflow:\n- Review plan\n- Approve changes")
     assert content is not None
-    image = Image.open(io.BytesIO(content))
-    assert image.size == (1200, 630)
-    assert image.format == "PNG"
+    assert content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert struct.unpack(">II", content[16:24]) == (1200, 630)
     assert create_post_image("Terraform", "- Review\n- Approve", "none") is None
+
+
+def test_card_text_cannot_inject_svg_resources(monkeypatch):
+    render = Mock(return_value=b"png")
+    monkeypatch.setattr("src.drafts.presentation.resvg_py.svg_to_bytes", render)
+    create_post_image('<image href="https://example.com/track"/>', "Terraform:\n- Review\n- Apply")
+    svg = render.call_args.kwargs["svg_string"]
+    assert "<image " not in svg
+    assert "&lt;image " in svg
 
 
 def test_image_failure_does_not_reserve_or_publish(tmp_path):

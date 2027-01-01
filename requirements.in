@@ -6,4 +6,4 @@ requests>=2.31,<3
 click>=8.3.2,<9
 python-frontmatter>=1.1,<2
 python-dotenv>=1.0,<2
-pillow>=12.0,<13
+resvg-py>=0.6,<0.7

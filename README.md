@@ -553,7 +553,7 @@ emojis, not decorative strings or fake Unicode bold fonts.
 override it with `image_mode` in its frontmatter. Auto adds an original 1200×630
 PNG takeaway card only to technical posts with at least two list items;
 narrative posts remain text/article shares. Cards quote the reviewed title and
-takeaways, rather than inventing diagrams, statistics, or claims. Pillow renders
+takeaways, rather than inventing diagrams, statistics, or claims. resvg renders
 them locally; no paid image API, stock photos, or third-party artwork is used.
 Long excerpts are shortened with an ellipsis. Upload errors stop publishing.
 The existing OAuth flow and `/v2/ugcPosts` endpoint remain unchanged. Source

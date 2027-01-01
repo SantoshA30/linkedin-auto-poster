@@ -1,10 +1,10 @@
 """Professional, original visuals derived only from reviewed post text."""
 
-import io
 import re
 import textwrap
+from xml.sax.saxutils import escape
 
-from PIL import Image, ImageDraw, ImageFont
+import resvg_py
 
 
 def create_post_image(title: str, body: str, mode: str = "auto") -> bytes | None:
@@ -17,14 +17,15 @@ def create_post_image(title: str, body: str, mode: str = "auto") -> bytes | None
         return None
     if not points:
         points = [p for p in body.split("\n\n") if p.strip() and not p.lstrip().startswith("#")]
-    image = Image.new("RGB", (1200, 630), "#101c30")
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 16, 630), fill="#36d6bc")
-    heading = ImageFont.load_default(size=42)
-    font = ImageFont.load_default(size=25)
-    y = 45
+    parts = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">',
+        '<rect width="1200" height="630" fill="#101c30"/>',
+        '<rect width="16" height="630" fill="#36d6bc"/>',
+        '<g font-family="DejaVu Sans,Arial,sans-serif">',
+    ]
+    y = 85
     for line in textwrap.wrap(title or "Technical notes", width=42)[:2]:
-        draw.text((55, y), line, font=heading, fill="#ffffff")
+        parts.append(f'<text x="55" y="{y}" font-size="42" fill="#ffffff">{escape(line)}</text>')
         y += 55
     y += 25
     for index, point in enumerate(points[:3], 1):
@@ -33,11 +34,10 @@ def create_post_image(title: str, body: str, mode: str = "auto") -> bytes | None
         if len(lines) > 3:
             lines = lines[:3]
             lines[-1] = lines[-1].rstrip("., ") + "..."
-        draw.text((55, y), str(index), font=font, fill="#36d6bc")
+        parts.append(f'<text x="55" y="{y}" font-size="25" fill="#36d6bc">{index}</text>')
         for line in lines:
-            draw.text((100, y), line, font=font, fill="#e5edf8")
+            parts.append(f'<text x="100" y="{y}" font-size="25" fill="#e5edf8">{escape(line)}</text>')
             y += 32
         y += 20
-    output = io.BytesIO()
-    image.save(output, format="PNG")
-    return output.getvalue()
+    parts.append("</g></svg>")
+    return resvg_py.svg_to_bytes(svg_string="".join(parts))
