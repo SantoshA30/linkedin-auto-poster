@@ -16,6 +16,8 @@ from src.feeds.fetcher import NewsItem
         ("Saw the model demo at a launch event.", True),
         ("I've learned the hard way after a late-night incident.", True),
         ("When I deployed the model, the migration failed.", True),
+        ("I've felt that friction firsthand when scaling AI workloads.", True),
+        ("The announcement lists product updates. Saw the demos at an event.", True),
         ("I tested the model in a previous project.", False),
     ],
 )

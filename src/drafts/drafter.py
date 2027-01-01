@@ -409,7 +409,8 @@ def generate_draft(
             "\nFor this autonomous news post, use source-supported facts and practical recommendations. "
             "Do not attribute the source author's experience to the member. "
             "Do not claim personal observations, deployments, incidents, past projects or lessons learned. "
-            "First-person opinions are allowed, but never invent first-hand experience. "
+            "Use first person only for opinions such as 'I think' or 'I prefer', "
+            "never for observations, habits, memories or first-hand experience. "
             "Prefer a short hook and three specific takeaway bullets."
         )
 
@@ -485,19 +486,21 @@ def generate_draft(
                     logger.warning("Critique JSON parse failed, using original draft: %s", e)
 
             validation = validate_draft(body, source_url=item.link, hashtags=hashtags, allow_emojis=True)
-            if require_evidence and re.search(
-                r"\b(?:I|we)(?:['\u2019](?:ve|m|re|d))?\s+"
-                r"(?:(?:have|had|still|once|already|personally|recently)\s+)*"
-                r"(?:saw|watched|remember|learned|deployed|built|ran|tested|used|rolled|"
-                r"migrated|worked|experienced)\b"
-                r"|(?:^|\n)\s*(?:Saw|Watched)\b"
-                r"|\b(?:in my experience|my past projects|my daily toolkit)\b",
-                body, re.I,
-            ):
-                validation.add_error(
-                    "Autonomous posts must not claim unverified personal experience; "
-                    "rewrite as source-supported facts or recommendations"
+            if require_evidence:
+                experience_claim = re.search(
+                    r"\b(?:I|we)(?:['\u2019](?:ve|m|re|d))?\s+"
+                    r"(?!(?:think|prefer|would|could|want|hope|recommend|question|ask|care|"
+                    r"curious|interested|skeptical|cautious)\b)\w+"
+                    r"|(?:^|[.!?]\s+|\n)\s*(?:Saw|Watched)\b"
+                    r"|\b(?:in my experience|my past projects|my daily toolkit)\b",
+                    body, re.I,
                 )
+                if experience_claim:
+                    validation.add_error(
+                        f"Autonomous posts must not claim unverified personal experience "
+                        f"({experience_claim.group().strip()}); "
+                        "rewrite as source-supported facts or recommendations"
+                    )
             _check_duplicate(body, validation)
 
             if validation.is_valid:
