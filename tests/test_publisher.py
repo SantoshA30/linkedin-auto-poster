@@ -399,6 +399,70 @@ def test_auto_live_path_records_history_and_honors_one_post_limit(auto_news, mon
     assert set(StateStore().load_seen()) == {next(iter(published.values()))["source_url"]}
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_auto_card_override_requires_image_without_changing_config(auto_news, monkeypatch, dry_run):
+    item, client = auto_news
+    Path("config.yaml").write_text("feeds: []\npublish:\n  image_mode: none\n")
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", lambda *args, **kwargs: _auto_draft(item))
+    client.upload_image.return_value = "urn:li:digitalmediaAsset:card"
+    args = ["auto-post", "--focus", "ai-ml", "--image-mode", "card"]
+    result = CliRunner().invoke(main, args + (["--dry-run"] if dry_run else []))
+    assert result.exit_code == 0, result.output
+    expected = "validated 1" if dry_run else "published 1"
+    assert expected in result.output
+    if dry_run:
+        client.upload_image.assert_not_called()
+        client.create_post.assert_not_called()
+        assert StateStore().load_published() == {}
+    else:
+        client.upload_image.assert_called_once()
+        assert client.upload_image.call_args.args[0].startswith(b"\x89PNG\r\n\x1a\n")
+        client.create_post.assert_called_once()
+        assert client.create_post.call_args.kwargs["image_asset"] == "urn:li:digitalmediaAsset:card"
+    assert "image_mode: none" in Path("config.yaml").read_text()
+
+
+@pytest.mark.parametrize("mode", [None, "none"])
+def test_auto_no_image_honors_config_or_explicit_override(auto_news, monkeypatch, mode):
+    item, client = auto_news
+    Path("config.yaml").write_text(f"feeds: []\npublish:\n  image_mode: {'none' if mode is None else 'card'}\n")
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", lambda *args, **kwargs: _auto_draft(item))
+    args = ["auto-post"] + (["--image-mode", mode] if mode else [])
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 0, result.output
+    assert "published 1" in result.output
+    client.upload_image.assert_not_called()
+    assert client.create_post.call_args.kwargs["image_asset"] is None
+
+
+def test_auto_ai_focus_excludes_cloud_only_news_on_both_fetch_attempts(auto_news, monkeypatch):
+    item, client = auto_news
+    cloud = NewsItem("Terraform Kubernetes architecture", "Terraform", "https://example.com/cloud", datetime.now(UTC))
+    monkeypatch.setattr("src.feeds.fetcher.fetch_all_feeds", lambda feeds: [cloud, item])
+    StateStore().mark_seen(item.normalized_url, item.title_hash, item.source_feed)
+    generate = Mock(return_value=_auto_draft(item))
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", generate)
+    result = CliRunner().invoke(main, ["auto-post", "--focus", "ai-ml", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Trying a distinct angle" in result.output
+    assert "validated 1" in result.output
+    generate.assert_called_once()
+    assert generate.call_args.args[0].link == item.link
+    client.create_post.assert_not_called()
+
+
+def test_auto_required_card_upload_failure_never_posts(auto_news, monkeypatch):
+    item, client = auto_news
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", lambda *args, **kwargs: _auto_draft(item))
+    client.upload_image.side_effect = RuntimeError("image upload failed")
+    result = CliRunner().invoke(main, ["auto-post", "--image-mode", "card"])
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)
+    client.create_post.assert_not_called()
+    assert StateStore().load_published() == {}
+
+
+
 @pytest.mark.parametrize(
     "files,labels,expected",
     [

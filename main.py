@@ -135,8 +135,14 @@ def fetch(config: str, focus: str, include_seen: bool = False) -> None:
 @click.option("--config", default="config.yaml", help="Path to config file.")
 @click.option("--max-posts", type=click.IntRange(1, 5), default=1, show_default=True)
 @click.option("--dry-run", is_flag=True, help="Generate and validate without uploading, posting, or checkpointing.")
+@click.option("--focus", type=click.Choice(["all", "ai-ml"]), default="all", show_default=True,
+              help="Select all configured topics or only AI/ML news.")
+@click.option("--image-mode", type=click.Choice(["auto", "none", "card"]), default=None,
+              help="Override configured image selection; card requires an original PNG takeaway card.")
 @click.pass_context
-def auto_post(ctx: click.Context, config: str, max_posts: int, dry_run: bool) -> None:
+def auto_post(
+    ctx: click.Context, config: str, max_posts: int, dry_run: bool, focus: str, image_mode: str | None,
+) -> None:
     """Generate unique source-grounded news and publish without PR approval."""
     from datetime import UTC, datetime
 
@@ -149,19 +155,20 @@ def auto_post(ctx: click.Context, config: str, max_posts: int, dry_run: bool) ->
 
     cfg = load_config(config)
     dry_run = dry_run or cfg.publish.dry_run
+    effective_image_mode = image_mode if image_mode is not None else cfg.publish.image_mode
     store = StateStore()
     pending = [key for key, entry in store.load_published().items() if entry.get("status") == "pending"]
     if pending:
         raise click.ClickException(
             f"Unresolved publish outcome: {', '.join(pending)}. Check LinkedIn and reconcile first."
         )
-    ctx.invoke(fetch, config=config, focus="all", include_seen=False)
+    ctx.invoke(fetch, config=config, focus=focus, include_seen=False)
     path = Path("data/candidates.json")
     candidates = json.loads(path.read_text(encoding="utf-8"))
     fresh_angle = not candidates
     if fresh_angle:
         click.echo("No fresh news. Trying a distinct angle from recent verified sources.")
-        ctx.invoke(fetch, config=config, focus="all", include_seen=True)
+        ctx.invoke(fetch, config=config, focus=focus, include_seen=True)
         candidates = json.loads(path.read_text(encoding="utf-8"))
     client = LinkedInClient()
     completed = 0
@@ -179,7 +186,7 @@ def auto_post(ctx: click.Context, config: str, max_posts: int, dry_run: bool) ->
             continue
         saved = save_draft_to_file(post, "data/auto-drafts")
         metadata = {
-            "source_url": post.source_url, "source_title": post.source_title, "image_mode": cfg.publish.image_mode,
+            "source_url": post.source_url, "source_title": post.source_title, "image_mode": effective_image_mode,
         }
         urn = publish_post(
             client, store, post.draft_id, post.body, metadata, dry_run=dry_run, require_clear_history=True,

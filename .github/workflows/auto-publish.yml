@@ -9,6 +9,22 @@ on:
         description: Generate and validate without posting
         type: boolean
         default: true
+      content_focus:
+        description: Content sources
+        type: choice
+        options:
+          - all
+          - ai-ml
+        default: all
+      image_mode:
+        description: "Image selection (card always includes an original PNG)"
+        type: choice
+        options:
+          - configured
+          - auto
+          - none
+          - card
+        default: configured
 
 permissions:
   contents: write
@@ -51,14 +67,19 @@ jobs:
       - name: Generate and publish unique news
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          CONTENT_FOCUS: ${{ inputs.content_focus || 'all' }}
+          IMAGE_MODE: ${{ inputs.image_mode || 'configured' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
         run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            python main.py auto-post --max-posts 1 --dry-run
-          else
-            python main.py auto-post --max-posts 1
+          ARGS=(--max-posts 1 --focus "$CONTENT_FOCUS")
+          if [ "$IMAGE_MODE" != "configured" ]; then
+            ARGS+=(--image-mode "$IMAGE_MODE")
           fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python main.py auto-post "${ARGS[@]}"

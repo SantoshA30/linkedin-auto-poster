@@ -302,6 +302,21 @@ Any unresolved `pending` post outcome stops automatic publishing until reconcile
 > enabled (the manual default) to generate a test post without uploading or posting.
 > Uncheck it only when intentionally requesting a live automatic post.
 
+To publish an AI/ML post with an image, select **content_focus: ai-ml** and
+**image_mode: card**, then uncheck **dry_run**. A card is an original 1200x630 PNG
+with the post title and up to three takeaways; upload failure stops publishing
+rather than silently posting text only. **configured** preserves
+`publish.image_mode`, and the weekday schedule keeps the configured topic mix
+and image-selection defaults. The equivalent CLI is:
+
+```bash
+python main.py auto-post --focus ai-ml --image-mode card --max-posts 1
+```
+
+Autonomous drafts reject common unsupported personal-experience claims and retry
+with factual recommendations. This is a heuristic safety check, not a guarantee
+that every generated claim is correct.
+
 #### d. Configure production approval and optional posting labels
 
 Under **Settings > Environments > production**, enable **Required reviewers**

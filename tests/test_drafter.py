@@ -1,11 +1,64 @@
 """Tests for LinkedIn post drafter."""
 
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import frontmatter
+import pytest
 
 from src.drafts.drafter import DraftPost, _make_draft_id, save_draft_to_file
 from src.feeds.fetcher import NewsItem
+
+
+@pytest.mark.parametrize(
+    "claim,require_evidence",
+    [
+        ("Saw the model demo at a launch event.", True),
+        ("I've learned the hard way after a late-night incident.", True),
+        ("When I deployed the model, the migration failed.", True),
+        ("I tested the model in a previous project.", False),
+    ],
+)
+def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
+    tmp_path, monkeypatch, claim, require_evidence,
+):
+    from src.drafts import drafter
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.yaml").write_text("{}")
+    monkeypatch.setattr(drafter, "_load_voice_profile", lambda: "Use short paragraphs and practical checks.")
+    monkeypatch.setattr(drafter, "fetch_article_text", lambda url: "A new AI model and application were announced.")
+    monkeypatch.setattr(
+        "src.feeds.research_agent.gather_evidence_sync",
+        lambda *args: {"article_summary": "An AI model release", "verified_claims": [], "key_facts": []},
+    )
+    body = (
+        "A new AI model is a useful reason to revisit the evaluation plan. "
+        "A launch announcement does not answer which model fits a particular task. "
+        "Start with the work that the application actually needs to do.\n\n"
+        "- Keep a small set of representative tasks with expected answers. "
+        "Compare model responses against those answers before changing an application.\n\n"
+        "- Measure the complete request path, including retrieval and tool calls. "
+        "A fast model response is only one part of the time a user waits.\n\n"
+        "- Check the permissions of any connected tools and keep a rollback plan. "
+        "Treat these as release checks rather than assuming an integration is safe.\n\n"
+        "I prefer a repeatable evaluation to choosing a model from a headline. "
+        "Which task would you put in the first evaluation set?\n\n"
+        "#AI #DevOps #CloudArchitecture"
+    )
+    pipeline = Mock(side_effect=[
+        ({"body": claim + "\n\n" + body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]}, None, {}),
+        ({"body": body, "hashtags": ["#AI", "#DevOps", "#CloudArchitecture"]}, None, {}),
+    ])
+    monkeypatch.setattr(drafter, "run_pipeline_sync", pipeline)
+    item = NewsItem("AI model release", "An AI model release", "https://example.com/ai", datetime.now(UTC))
+    post = drafter.generate_draft(item, 3, {}, require_evidence=require_evidence)
+    assert post is not None
+    expected = body if require_evidence else claim + "\n\n" + body
+    assert post.body == expected
+    assert pipeline.call_count == (2 if require_evidence else 1)
+    if require_evidence:
+        assert "unverified personal experience" in pipeline.call_args.args[1]
 
 
 class TestMakeDraftId:
