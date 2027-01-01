@@ -333,9 +333,21 @@ publish-approved.yml triggers:
 
 #### g. Which workflows run by default
 
-Two workflows run on every push/PR without any configuration:
-- **tests.yml**  - runs pytest and ruff linting
-- **security.yml**  - runs pip-audit for dependency vulnerabilities
+These workflows run on every push/PR:
+- **tests.yml**  - runs pytest and ruff linting on `ubuntu-latest` by default,
+  without an external reusable workflow.
+- **security.yml**  - runs pip-audit for dependency vulnerabilities.
+- **codeql.yml**  - scans Python code in public repositories only.
+
+Under **Settings > Secrets and variables > Actions > Variables**, set
+`RUNS_ON_LINUX_PERSONAL` to `["ubuntu-latest"]` to use GitHub-hosted runners for
+Security Scan, CodeQL, and the other workflows that use this variable.
+
+Tests can optionally use `RUNS_ON_LINUX_PUBLIC`, a JSON array of runner labels
+such as `["self-hosted","public-linux"]`. This override applies to pushes to
+`main` and same-repository PRs with the `safe-to-test-on-self-hosted` label.
+Other PRs, including forks, always use `ubuntu-latest`. If you configure a
+self-hosted override, keep a matching runner online; otherwise jobs will queue.
 
 All other workflows require secrets or manual setup (see the table below).
 
@@ -489,6 +501,8 @@ linkedin-auto-poster/
 |---|---|---|---|
 | `tests.yml` | push, PR | Runs pytest + ruff | Yes |
 | `security.yml` | push, PR, weekly cron | pip-audit dependency scanning | Yes |
+| `codeql.yml` | push, PR, weekly cron | CodeQL Python scanning | Public repos only |
+| `dependency-review.yml` | PR | Reviews dependency changes | Public repos with Dependency graph enabled |
 | `fetch-and-draft.yml` | manual / cron (commented) | Fetches news, generates drafts, creates PRs | Manual only |
 | `publish-approved.yml` | PR merge with `approve-post` label | Posts approved drafts to LinkedIn | Requires secrets |
 | `preflight.yml` | manual | Checks LinkedIn auth health | Requires secrets |

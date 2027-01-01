@@ -14,12 +14,12 @@ permissions:
 
 jobs:
   analyze:
+    if: github.event.repository.private == false
     runs-on: ${{ fromJSON(vars.RUNS_ON_LINUX_PERSONAL || '["self-hosted","personal-linux"]') }}
     permissions:
       security-events: write
       contents: read
       actions: read
-      contents: read
     strategy:
       matrix:
         language: [python]
