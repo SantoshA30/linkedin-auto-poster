@@ -11,7 +11,7 @@ author_name: "Your Name"
 
 # --- News Sources ---
 # RSS/Atom feeds to monitor. Each entry needs a display name and feed URL.
-# Customize these for your industry (Azure feeds shown as example).
+# Customize these for your industry (cloud and AI/ML feeds shown as examples).
 feeds:
   - name: "Azure Updates"         # Display name shown in logs
     url: "https://azurecomcdn.azureedge.net/en-us/updates/feed/"
@@ -19,6 +19,12 @@ feeds:
     url: "https://azure.microsoft.com/en-us/blog/feed/"
   - name: "Kubernetes Blog"
     url: "https://kubernetes.io/feed.xml"
+  - name: "OpenAI News"
+    url: "https://openai.com/news/rss.xml"
+  - name: "Hugging Face Blog"
+    url: "https://huggingface.co/blog/feed.xml"
+  - name: "Google AI Blog"
+    url: "https://blog.google/innovation-and-ai/technology/ai/rss/"
   # Add more feeds here...
 
 # --- Filtering & Scoring ---
@@ -36,6 +42,23 @@ filter:
     - "Copilot"
     - "Defender"
     - "infrastructure"
+    - "AI"
+    - "ML"
+    - "artificial intelligence"
+    - "machine learning"
+    - "generative AI"
+    - "LLM"
+    - "large language model"
+    - "OpenAI"
+    - "Gemini"
+    - "Hugging Face"
+    - "MLOps"
+    - "RAG"
+    - "model evaluation"
+    - "inference"
+    - "fine-tuning"
+    - "agentic"
+    - "AI agents"
   # Items matching any exclude keyword are dropped immediately.
   exclude_keywords:
     - "Entra"

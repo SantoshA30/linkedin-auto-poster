@@ -528,7 +528,12 @@ linkedin-auto-poster/
 **Where posts come from**
 
 - `config.example.yaml` supplies example RSS/Atom sources: Azure Updates,
-  Azure Blog, and Kubernetes Blog. Customize `feeds` in your config to change them.
+  Azure Blog, Kubernetes Blog, OpenAI News, Hugging Face Blog, and Google AI Blog.
+  The default include keywords cover cloud infrastructure and AI/ML, including
+  generative AI, LLMs, inference, fine-tuning, evaluation, RAG, and agentic systems.
+  Customize `feeds` and `filter.include_keywords` in your config to change them.
+  Existing local `config.yaml` files are not overwritten: copy the new sources
+  and keywords into yours. Fresh Actions checkouts bootstrap the updated example.
 - `github_releases` adds release notes from selected GitHub repositories (the
   example monitors the AzureRM Terraform provider).
 - `content-topics.yaml` / `content-topics.example.yaml` supplies editorial topics.
@@ -541,6 +546,16 @@ linkedin-auto-poster/
   Claude Opus and critiques with GPT-5.4; voice, safety, length, and hashtag
   validation run before a draft PR is created. Editorial topics do not run the
   same article research step: review their technical claims before approval.
+
+For an AI/ML news test, open **Actions → Fetch and Draft → Run workflow** and
+select **content_focus: ai-ml**. The default **all** retains the configured topic
+mix. AI/ML mode replaces only the news include keywords; configured feeds,
+exclusions, score thresholds, age limits, and duplicate checks still apply.
+Topic-calendar and repo-showcase steps remain unchanged. The equivalent CLI is
+`python main.py fetch --focus ai-ml`, followed by `python main.py draft`.
+AI/ML roundups have a distinct draft ID and an **AI/ML News Roundup** PR preview.
+Review the source links and draft text before applying a publishing label and
+merging; this workflow does not publish to LinkedIn by itself.
 
 **Presentation**
 

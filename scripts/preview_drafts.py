@@ -94,7 +94,7 @@ def generate_single_preview(draft_path: str) -> str:
         badge = "\U0001f4dd Content Strategy"
         source_line = f"**Pillar:** {pillar}" if pillar else ""
     elif content_type == "roundup":
-        title = "Azure News Roundup"
+        title = meta.get("title", "Industry News Roundup")
         count = meta.get("source_count", 0)
         badge = "\U0001f4f0 Roundup"
         source_line = f"**{count} items** consolidated"
@@ -158,7 +158,7 @@ def get_title(draft_path: str) -> str:
         prefix = "\U0001f4dd"
     elif content_type == "roundup":
         count = meta.get("source_count", 0)
-        title = f"Azure News Roundup ({count} items)"
+        title = f"{meta.get('title', 'Industry News Roundup')} ({count} items)"
         prefix = "\U0001f4f0"
     else:
         title = str(meta.get("source_title", md_file.stem))

@@ -1,7 +1,15 @@
 """Tests for news filter and scorer."""
 
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import frontmatter
+import pytest
+from click.testing import CliRunner
+
+from main import main
+from src.drafts.drafter import RoundupDraft
 from src.feeds.fetcher import NewsItem
 from src.feeds.filter import filter_and_score, score_item
 
@@ -98,3 +106,59 @@ class TestFilterAndScore:
         )
         result = filter_and_score([low, high], INCLUDE, EXCLUDE, min_score=1)
         assert result[0][1] >= result[-1][1]
+
+
+@pytest.mark.parametrize("focus,expected", [("ai-ml", "AI LLM"), ("all", "Terraform")])
+def test_fetch_focus_preserves_filters_and_roundup_identity(tmp_path, monkeypatch, focus, expected):
+    monkeypatch.chdir(tmp_path)
+    Path("config.yaml").write_text(
+        "feeds: []\nfilter:\n"
+        "  include_keywords: [Terraform]\n"
+        "  exclude_keywords: [Teams]\n",
+        encoding="utf-8",
+    )
+    ai = _make_item("AI LLM inference evaluation")
+    cloud = _make_item("Terraform is generally available")
+    excluded = _make_item("AI LLM inference for Teams")
+    old = _make_item("AI LLM inference update", age_days=10)
+    boundary = _make_item("Mail improvements for a mailing service")
+    monkeypatch.setattr(
+        "src.feeds.fetcher.fetch_all_feeds",
+        lambda feeds: [ai, cloud, excluded, old, boundary],
+    )
+    runner = CliRunner()
+    args = ["fetch", "--focus", focus] if focus == "ai-ml" else ["fetch"]
+    result = runner.invoke(main, args)
+    assert result.exit_code == 0, result.output
+    candidates = json.loads(Path("data/candidates.json").read_text(encoding="utf-8"))
+    assert len(candidates) == 1
+    assert candidates[0]["title"].startswith(expected)
+
+    def make_roundup(items, llm_config):
+        return RoundupDraft(
+            draft_id="roundup-test",
+            body="A source-grounded test draft awaiting review.",
+            hashtags=[],
+            source_items=[{"title": item.title, "url": item.link} for item, _ in items],
+        )
+
+    monkeypatch.setattr("src.drafts.drafter.generate_roundup_draft", make_roundup)
+    if focus == "all":
+        # Candidates saved before focus support must still work.
+        candidates[0].pop("content_focus")
+        Path("data/candidates.json").write_text(json.dumps(candidates), encoding="utf-8")
+    result = runner.invoke(main, ["draft"])
+    assert result.exit_code == 0, result.output
+    files = list(Path("drafts").rglob("*.md"))
+    assert len(files) == 1
+    post = frontmatter.load(files[0])
+    assert post["publish"] is False
+    assert post["sources"][0]["url"] == (ai.link if focus == "ai-ml" else cloud.link)
+    if focus == "ai-ml":
+        from scripts.preview_drafts import generate_single_preview, get_title
+
+        assert post["draft_id"].endswith("-ai-ml")
+        assert "AI/ML News Roundup" in generate_single_preview(str(files[0]))
+        assert "AI/ML News Roundup" in get_title(str(files[0]))
+    else:
+        assert post["draft_id"] == "roundup-test"

@@ -9,6 +9,14 @@ on:
   # schedule:
   #   - cron: '0 6 * * 1-5'  # Weekdays 06:00 UTC
   workflow_dispatch:
+    inputs:
+      content_focus:
+        description: "Topics to select from the configured news sources"
+        type: choice
+        options:
+          - all
+          - ai-ml
+        default: all
 
 permissions:
   contents: write
@@ -67,7 +75,9 @@ jobs:
           fi
 
       - name: Fetch and filter news
-        run: python main.py fetch
+        env:
+          CONTENT_FOCUS: ${{ inputs.content_focus || 'all' }}
+        run: python main.py fetch --focus "$CONTENT_FOCUS"
 
       - name: Generate drafts
         env:

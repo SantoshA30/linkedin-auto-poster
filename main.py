@@ -40,12 +40,14 @@ def main() -> None:
 
 @main.command()
 @click.option("--config", default="config.yaml", help="Path to config file.")
-def fetch(config: str) -> None:
+@click.option("--focus", type=click.Choice(["all", "ai-ml"]), default="all",
+              help="Select all configured topics or only AI/ML news.")
+def fetch(config: str, focus: str) -> None:
     """Fetch news from RSS feeds, filter, score, and track lifecycle."""
     from src import StateStore
     from src.feeds import load_config
     from src.feeds.fetcher import fetch_all_feeds
-    from src.feeds.filter import filter_and_score
+    from src.feeds.filter import AI_ML_KEYWORDS, filter_and_score
     from src.feeds.tracker import FeatureTracker
 
     cfg = load_config(config)
@@ -78,7 +80,7 @@ def fetch(config: str) -> None:
     # Filter and score
     results = filter_and_score(
         items,
-        cfg.filter.include_keywords,
+        AI_ML_KEYWORDS if focus == "ai-ml" else cfg.filter.include_keywords,
         cfg.filter.exclude_keywords,
         min_score=cfg.filter.min_significance_score,
         max_items=cfg.filter.max_posts_per_run,
@@ -108,6 +110,7 @@ def fetch(config: str) -> None:
             "categories": item.categories,
             "source_feed": item.source_feed,
             "score": score,
+            "content_focus": focus,
         }
         if event:
             entry["lifecycle"] = {
@@ -276,6 +279,9 @@ def draft(config: str, output_dir: str) -> None:
         roundup = generate_roundup_draft(roundup_items, cfg.llm.model_dump())
 
         if roundup:
+            if all(entry.get("content_focus", "all") == "ai-ml" for entry in roundup_entries):
+                roundup.draft_id += "-ai-ml"
+                roundup.title = "AI/ML News Roundup"
             path = save_roundup_to_file(roundup, output_dir)
             click.echo(f"  Roundup: {path.name}")
             drafted += 1

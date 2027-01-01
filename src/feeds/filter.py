@@ -27,6 +27,13 @@ from src.feeds.fetcher import NewsItem
 
 logger = logging.getLogger(__name__)
 
+AI_ML_KEYWORDS = [
+    "AI", "ML", "artificial intelligence", "machine learning", "generative AI",
+    "LLM", "large language model", "OpenAI", "Gemini", "Hugging Face",
+    "MLOps", "RAG", "model evaluation", "inference", "fine-tuning",
+    "agentic", "AI agents",
+]
+
 # Weights for update type classification
 UPDATE_TYPE_WEIGHTS = {
     "ga": 3,

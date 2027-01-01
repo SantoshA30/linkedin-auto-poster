@@ -688,6 +688,7 @@ class RoundupDraft:
     body: str
     hashtags: list[str]
     source_items: list[dict]
+    title: str = "Industry News Roundup"
 
 
 def generate_roundup_draft(
@@ -827,6 +828,7 @@ def save_roundup_to_file(
     metadata = {
         "draft_id": draft.draft_id,
         "content_type": "roundup",
+        "title": draft.title,
         "source_count": len(draft.source_items),
         "sources": draft.source_items,
         "generated_at": datetime.now(UTC).isoformat(),
