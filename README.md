@@ -560,7 +560,8 @@ merging; this workflow does not publish to LinkedIn by itself.
 **Presentation**
 
 **Publishing diagnostics:** manually run **Actions → Publish Approved → Run workflow**
-to validate with `--dry-run`. Enable **check_image_upload** to additionally register
+to smoke-test feed fetching and validate publishing with `--dry-run`.
+Enable **check_image_upload** to additionally register
 and upload a diagnostic PNG using the existing LinkedIn secrets. This creates an
 unused image asset, not a profile post; manual runs never queue posts, create posts,
 or push publishing state. Image uploads accept only LinkedIn's documented HTTPS

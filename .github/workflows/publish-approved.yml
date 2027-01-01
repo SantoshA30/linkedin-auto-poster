@@ -126,7 +126,9 @@ jobs:
 
       - name: Validate publishing without posting
         if: github.event_name == 'workflow_dispatch'
-        run: python main.py publish --dry-run
+        run: |
+          python main.py fetch
+          python main.py publish --dry-run
 
       - name: Diagnose image upload without posting
         if: github.event_name == 'workflow_dispatch' && inputs.check_image_upload
