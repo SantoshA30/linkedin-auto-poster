@@ -43,7 +43,8 @@ def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
     monkeypatch.chdir(tmp_path)
     (tmp_path / "config.yaml").write_text("{}")
     monkeypatch.setattr(drafter, "_load_voice_profile", lambda: "Use short paragraphs and practical checks.")
-    monkeypatch.setattr(drafter, "fetch_article_text", lambda url: "A new AI model and application were announced.")
+    article = "A new AI model and application were announced. " * 12 + "Final verified source detail."
+    monkeypatch.setattr(drafter, "fetch_article_text", lambda url: article)
     monkeypatch.setattr(
         "src.feeds.research_agent.gather_evidence_sync",
         lambda *args: {"article_summary": "An AI model release", "verified_claims": [], "key_facts": []},
@@ -60,6 +61,7 @@ def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
         "- Check the permissions of any connected tools and keep a rollback plan. "
         "Treat these as release checks rather than assuming an integration is safe.\n\n"
         "I prefer a repeatable evaluation to choosing a model from a headline. "
+        "I expect the same checks to be useful when a different model becomes available. "
         "Which task would you put in the first evaluation set?\n\n"
         "#AI #DevOps #CloudArchitecture"
     )
@@ -85,6 +87,7 @@ def test_autonomous_draft_retries_personal_claims_but_allows_opinions(
     assert pipeline.call_count == (2 if require_evidence else 1)
     if require_evidence:
         assert "unverified personal experience" in pipeline.call_args.args[1]
+        assert article in pipeline.call_args.kwargs["critic_prompt"]
 
 
 class TestMakeDraftId:

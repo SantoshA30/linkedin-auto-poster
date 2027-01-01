@@ -37,7 +37,7 @@ import frontmatter
 import yaml
 
 from src.drafts.copilot_client import run_pipeline_sync
-from src.drafts.validator import ValidationResult, sanitize_draft, validate_draft
+from src.drafts.validator import BANNED_PHRASES, ValidationResult, sanitize_draft, validate_draft
 from src.feeds.article_fetcher import fetch_article_text
 from src.feeds.fetcher import NewsItem
 from src.feeds.tracker import FeatureEvent
@@ -421,8 +421,13 @@ def generate_draft(
             "Do not claim personal observations, deployments, incidents, past projects or lessons learned. "
             "Use first person only for opinions such as 'I think' or 'I prefer', "
             "never for observations, habits, memories or first-hand experience. "
-            "Prefer a short hook and three specific takeaway bullets."
+            "Use a short hook and three concrete takeaway bullets; these are appropriate here, "
+            "not a generic three-part list. Each bullet should explain a specific fact or recommendation. "
+            "The FINAL post, including any critique rewrite, must be 950-1250 characters including "
+            "a closing line of 3-5 relevant hashtags. Do not shorten it below 800 characters or remove "
+            "hashtags. Follow these requirements when drafting AND editing."
         )
+        autonomous_guidance += f"\nNever use these banned phrases: {'; '.join(BANNED_PHRASES)}."
         system_prompt += autonomous_guidance
 
     from src.feeds.research_agent import gather_evidence_sync
@@ -464,8 +469,10 @@ def generate_draft(
     if memory:
         user_prompt += f"\n\n{memory}"
 
-    source_ctx = f"{item.title}: {source_article if require_evidence else item.summary[:200]}"
+    source_ctx = f"{item.title}: {item.summary[:200]}"
     critic_system = _build_critic_prompt(source_ctx, evidence=evidence) + autonomous_guidance
+    if require_evidence:
+        critic_system += f"\n<FETCHED_SOURCE_ARTICLE>\n{source_article}\n</FETCHED_SOURCE_ARTICLE>"
 
     for attempt in range(2):
         try:
@@ -500,7 +507,7 @@ def generate_draft(
             if require_evidence:
                 experience_claim = re.search(
                     r"\b(?:I|we)(?:['\u2019](?:ve|m|re|d))?\s+"
-                    r"(?!(?:think|prefer|would|could|want|hope|recommend|question|ask|care|"
+                    r"(?!(?:think|prefer|believe|expect|consider|would|could|want|hope|recommend|question|ask|care|"
                     r"curious|interested|skeptical|cautious)\b)\w+"
                     r"|(?:^|[.!?]\s+|\n)\s*(?:Saw|Watched)\b"
                     r"|\b(?:in my experience|my past projects|my daily toolkit)\b",
