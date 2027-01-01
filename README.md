@@ -241,6 +241,11 @@ python main.py publish --dry-run
 
 GitHub Actions automates the full pipeline  - fetch, draft, PR creation, and publishing. Here's how to set it up:
 
+Under **Settings > Actions > General > Workflow permissions**, enable
+**Allow GitHub Actions to create and approve pull requests** so Fetch and Draft
+can create draft PRs. The workflows declare their required write permissions;
+the repository's default workflow permissions can remain read-only.
+
 #### a. Add secrets
 
 Go to your repo on GitHub → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Add these three:
@@ -334,6 +339,12 @@ publish-approved.yml triggers:
 Both publishing workflows create a missing `config.yaml` from
 `config.example.yaml` on the runner; an existing config is left unchanged.
 Local `config.yaml` is ignored by Git and is not uploaded to GitHub Actions.
+
+`data/` and local `drafts/` remain gitignored. Workflows explicitly force-stage
+each selected draft, and `scripts/stage_state.py` stages only persistent state:
+`seen.json`, `published.json`, `features.json`, `known_repos.json`,
+`pending-posts.json`, and `token_refreshed_at.txt`. Transient candidates and
+`data/blocked-names.txt` are never staged by this helper.
 
 To schedule a post, add `post-tomorrow` or `post-monday` to a draft-only PR before
 merging it. Use only one posting label. **Publish Scheduled Posts** publishes

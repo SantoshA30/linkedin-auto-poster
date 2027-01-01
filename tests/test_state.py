@@ -1,7 +1,12 @@
 """Tests for state management idempotency."""
 
+import shlex
+import subprocess
 from pathlib import Path
 
+import yaml
+
+from scripts.stage_state import stage_state_files
 from src import StateStore
 
 
@@ -91,3 +96,69 @@ class TestStateStore:
         store = StateStore(data_dir)
         assert store.load_seen() == {}
         assert store.load_published() == {}
+
+
+def _init_git_repo(tmp_path, monkeypatch):
+    repo = Path(__file__).resolve().parents[1]
+    (tmp_path / ".gitignore").write_text((repo / ".gitignore").read_text())
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "add", ".gitignore"], check=True)
+    subprocess.run(
+        [
+            "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "-q", "-m", "Initialize test repository",
+        ],
+        check=True,
+    )
+
+
+def _staged_files():
+    return subprocess.check_output(["git", "diff", "--cached", "--name-only"], text=True).splitlines()
+
+
+def test_stages_only_allowed_state_even_after_restoring_private_files(tmp_path, monkeypatch):
+    _init_git_repo(tmp_path, monkeypatch)
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ("seen.json", "pending-posts.json", "candidates.json"):
+        (data / name).write_text("[]")
+    blocked = data / "blocked-names.txt"
+    blocked.write_text("private-test-data")
+    subprocess.run(["git", "add", "--force", "--", str(blocked)], check=True)
+
+    stage_state_files()
+
+    assert _staged_files() == ["data/pending-posts.json", "data/seen.json"]
+    assert blocked.read_text() == "private-test-data"
+    assert (data / "candidates.json").exists()
+
+
+def test_staging_missing_state_is_a_noop(tmp_path, monkeypatch):
+    _init_git_repo(tmp_path, monkeypatch)
+
+    stage_state_files()
+
+    assert _staged_files() == []
+
+
+def test_workflow_stages_only_the_selected_ignored_draft(tmp_path, monkeypatch):
+    repo = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((repo / ".github" / "workflows" / "fetch-and-draft.yml").read_text())
+    step = next(
+        s for s in workflow["jobs"]["fetch-and-draft"]["steps"]
+        if s.get("name") == "Create one PR per draft"
+    )
+    command = shlex.split(
+        next(line.strip() for line in step["run"].splitlines() if line.strip().startswith("git add "))
+    )
+    _init_git_repo(tmp_path, monkeypatch)
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "selected.md").write_text("Selected draft")
+    (drafts / "other.md").write_text("Unselected draft")
+    command[-1] = "drafts/selected.md"
+
+    subprocess.run(command, check=True)
+
+    assert _staged_files() == ["drafts/selected.md"]
