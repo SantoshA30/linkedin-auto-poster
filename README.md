@@ -122,6 +122,18 @@ python -m piptools compile --generate-hashes --output-file=requirements.txt requ
 Review and commit the generated hashes. Do not disable hash checking to resolve
 an installation mismatch.
 
+For targeted security updates, keep unrelated pins unchanged and update both
+lockfiles. For example, the fixes for the reported certifi, idna, and urllib3
+advisories are:
+
+```bash
+python -m piptools compile --generate-hashes --output-file=requirements.txt --upgrade-package certifi==2026.10.18 --upgrade-package idna==3.15 --upgrade-package urllib3==2.8.0 requirements.in
+uv lock --upgrade-package certifi==2026.10.18 --upgrade-package idna==3.15 --upgrade-package urllib3==2.8.0
+```
+
+Verify that the SDK's cross-platform hashes remain present, then run the Security
+Scan workflow. Keep `pip-audit --strict` enabled; do not ignore these advisories.
+
 ### 2. Initialize workspace
 
 ```bash
