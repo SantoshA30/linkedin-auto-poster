@@ -396,7 +396,7 @@ def test_auto_live_path_records_history_and_honors_one_post_limit(auto_news, mon
     published = StateStore().load_published()
     assert len(published) == 1
     assert next(iter(published.values()))["body"] == BODY
-    assert item.normalized_url in StateStore().load_seen()
+    assert set(StateStore().load_seen()) == {next(iter(published.values()))["source_url"]}
 
 
 @pytest.mark.parametrize(
@@ -453,6 +453,7 @@ def test_queued_post_edit_after_approval_is_blocked(tmp_path, monkeypatch):
     (tmp_path / "drafts").mkdir()
     (tmp_path / "drafts" / "news.md").write_text("Unapproved changed text")
     queue = tmp_path / "data" / "pending-posts.json"
+    queue.parent.mkdir(parents=True, exist_ok=True)
     queue.write_text(json.dumps([{
         "draft_id": "news", "draft_path": "drafts/news.md", "status": "pending",
         "publish_at_utc": "2000-01-01T00:00:00+00:00",
