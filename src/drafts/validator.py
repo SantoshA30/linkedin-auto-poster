@@ -83,7 +83,7 @@ EMOJI_PATTERN = re.compile(
 EM_DASH_PATTERN = re.compile(r"[\u2014\u2013]")  # em dash and en dash
 
 
-def sanitize_draft(text: str) -> str:
+def sanitize_draft(text: str, *, allow_emojis: bool = False) -> str:
     """Auto-fix common LLM formatting issues before validation.
 
     Fixes mechanical issues that the LLM consistently generates
@@ -97,7 +97,8 @@ def sanitize_draft(text: str) -> str:
     text = re.sub(r"\s*[\u2014\u2013]\s*", ", ", text)
 
     # Strip emoji characters
-    text = EMOJI_PATTERN.sub("", text)
+    if not allow_emojis:
+        text = EMOJI_PATTERN.sub("", text)
 
     # Ensure proper paragraph breaks for LinkedIn rendering
     # Add blank line before list items that start a new line
@@ -162,7 +163,9 @@ class ValidationResult:
         self.warnings.append(msg)
 
 
-def validate_draft(text: str, source_url: str = "", hashtags: list[str] | None = None) -> ValidationResult:
+def validate_draft(
+    text: str, source_url: str = "", hashtags: list[str] | None = None, *, allow_emojis: bool = False,
+) -> ValidationResult:
     """Validate a LinkedIn post draft against formatting rules.
 
     Checks:
@@ -208,8 +211,10 @@ def validate_draft(text: str, source_url: str = "", hashtags: list[str] | None =
         result.add_error("Contains em dash or en dash (use commas or periods instead)")
 
     # 5. Emoji check
-    if EMOJI_PATTERN.search(text):
+    if not allow_emojis and EMOJI_PATTERN.search(text):
         result.add_error("Contains emoji characters")
+    elif allow_emojis and sum(len(match.group()) for match in EMOJI_PATTERN.finditer(text)) > 2:
+        result.add_error("Use at most two simple emoji characters (no compound emoji)")
 
     # 6. Customer name check (loaded from gitignored file)
     for name in _load_blocked_names():

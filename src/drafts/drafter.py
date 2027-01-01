@@ -5,7 +5,7 @@ Pipeline stages for news-based drafts (generate_draft):
   2. Gather evidence via research agent (article fetch, Learn search, Terraform verify)
   3. Build user prompt with news item context + evidence + post memory
   4. Run draft pipeline: Claude Opus generates JSON draft, GPT-5.4 critiques
-  5. Sanitize output (strip emoji, dashes, trim length)
+  5. Sanitize output (normalize dashes, trim length, allow up to two relevant emojis)
   6. Apply critique rewrite if available and substantial (>200 chars)
   7. Validate draft (char count, hashtags, banned phrases, PII, URLs)
   8. Retry once with validation feedback if first attempt fails
@@ -37,7 +37,7 @@ import frontmatter
 import yaml
 
 from src.drafts.copilot_client import run_pipeline_sync
-from src.drafts.validator import sanitize_draft, validate_draft
+from src.drafts.validator import ValidationResult, sanitize_draft, validate_draft
 from src.feeds.article_fetcher import fetch_article_text
 from src.feeds.fetcher import NewsItem
 from src.feeds.tracker import FeatureEvent
@@ -45,6 +45,16 @@ from src.feeds.tracker import FeatureEvent
 logger = logging.getLogger(__name__)
 
 VOICE_PROFILE_PATH = Path(__file__).parent / "voice_profile.md"
+
+
+def _check_duplicate(body: str, validation: ValidationResult) -> None:
+    from src import StateStore
+
+    duplicate = StateStore().find_duplicate(body) if body.strip() else None
+    if duplicate:
+        validation.add_error(
+            f"Similar content already published as {duplicate}. Choose a genuinely different angle and examples."
+        )
 
 
 def _get_author_name() -> str:
@@ -99,7 +109,9 @@ CRITICAL RULES:
 - Output ONLY valid JSON matching the schema below. No markdown, no explanation.
 - The post MUST be between 800 and 1400 characters. Aim for 1000-1200 characters. Count carefully.
 - Include 3-5 hashtags from the approved list.
-- No emojis anywhere.
+- Use at most two relevant simple emojis, only when they improve readability. Never decorate every line.
+- Use short paragraphs separated by a blank line, and plain - or numbered lists where useful.
+- No Markdown bold/italic or fake Unicode bold fonts; LinkedIn posts are plain text.
 - No em dashes (\u2014) or en dashes (\u2013). Use commas, periods, or "and" instead.
 - No AI-sounding phrases like "leveraging", "game-changer", "robust",
   "comprehensive", "cutting-edge", "unlocking", "I'm excited to".
@@ -435,7 +447,7 @@ def generate_draft(
             hashtags = parsed.get("hashtags", [])
             pattern = parsed.get("pattern_used", "share")
 
-            body = sanitize_draft(body)
+            body = sanitize_draft(body, allow_emojis=True)
 
             # Apply critique rewrite if available
             if critique_raw:
@@ -443,11 +455,12 @@ def generate_draft(
                     critique_parsed = _parse_llm_json(critique_raw)
                     rewrite = critique_parsed.get("rewrite", "")
                     if rewrite and len(rewrite) > 200:
-                        body = sanitize_draft(rewrite)
+                        body = sanitize_draft(rewrite, allow_emojis=True)
                 except (json.JSONDecodeError, KeyError) as e:
                     logger.warning("Critique JSON parse failed, using original draft: %s", e)
 
-            validation = validate_draft(body, source_url=item.link, hashtags=hashtags)
+            validation = validate_draft(body, source_url=item.link, hashtags=hashtags, allow_emojis=True)
+            _check_duplicate(body, validation)
 
             if validation.is_valid:
                 draft_id = _make_draft_id(item)
@@ -563,7 +576,7 @@ def generate_topic_draft(
             hashtags = parsed.get("hashtags", [])
             pattern = parsed.get("pattern_used", topic.get("pattern", "lessons"))
 
-            body = sanitize_draft(body)
+            body = sanitize_draft(body, allow_emojis=True)
 
             # Apply critique rewrite if available
             if critique_raw:
@@ -571,11 +584,12 @@ def generate_topic_draft(
                     critique_parsed = _parse_llm_json(critique_raw)
                     rewrite = critique_parsed.get("rewrite", "")
                     if rewrite and len(rewrite) > 200:
-                        body = sanitize_draft(rewrite)
+                        body = sanitize_draft(rewrite, allow_emojis=True)
                 except (json.JSONDecodeError, KeyError) as e:
                     logger.warning("Critique JSON parse failed, using original draft: %s", e)
 
-            validation = validate_draft(body, hashtags=hashtags)
+            validation = validate_draft(body, hashtags=hashtags, allow_emojis=True)
+            _check_duplicate(body, validation)
 
             if validation.is_valid:
                 draft_id = f"topic-{topic.get('scheduled_for', 'undated')}-{topic['id']}"
@@ -737,7 +751,7 @@ Include source URLs so readers can verify and dig deeper.
             body = parsed.get("body", "")
             hashtags = parsed.get("hashtags", [])
 
-            body = sanitize_draft(body)
+            body = sanitize_draft(body, allow_emojis=True)
 
             # Apply critique rewrite if available
             if critique_raw:
@@ -745,11 +759,12 @@ Include source URLs so readers can verify and dig deeper.
                     critique_parsed = _parse_llm_json(critique_raw)
                     rewrite = critique_parsed.get("rewrite", "")
                     if rewrite and len(rewrite) > 200:
-                        body = sanitize_draft(rewrite)
+                        body = sanitize_draft(rewrite, allow_emojis=True)
                 except (json.JSONDecodeError, KeyError) as e:
                     logger.warning("Critique JSON parse failed, using original draft: %s", e)
 
-            validation = validate_draft(body, hashtags=hashtags)
+            validation = validate_draft(body, hashtags=hashtags, allow_emojis=True)
+            _check_duplicate(body, validation)
 
             if validation.is_valid:
                 date_str = datetime.now(UTC).strftime("%Y-%m-%d")

@@ -303,14 +303,12 @@ def publish(config: str, drafts_dir: str, dry_run: bool) -> None:
     from src import StateStore
     from src.feeds import load_config
     from src.linkedin.client import LinkedInClient
+    from src.linkedin.publisher import publish_post
 
     cfg = load_config(config)
     store = StateStore()
     client = LinkedInClient()
     effective_dry_run = dry_run or cfg.publish.dry_run
-
-    if not effective_dry_run:
-        client.ensure_access_token()
 
     # Find all draft files with publish: true
     drafts_path = Path(drafts_dir)
@@ -350,11 +348,6 @@ def publish(config: str, drafts_dir: str, dry_run: bool) -> None:
             except ValueError:
                 pass
 
-        if store.is_published(draft_id):
-            click.echo(f"  Already published: {draft_id}")
-            skipped += 1
-            continue
-
         # Check freshness
         from datetime import UTC, datetime, timedelta
         generated_at = post.metadata.get("generated_at", "")
@@ -370,13 +363,19 @@ def publish(config: str, drafts_dir: str, dry_run: bool) -> None:
                 pass
 
         text = post.content
-        source_url = post.metadata.get("source_url", "")
 
         # Ensure proper line breaks for LinkedIn rendering
         text = re.sub(r'([.!?])([A-Z])', r'\1\n\n\2', text)
         text = re.sub(r'([^\n])\n(- )', r'\1\n\n\2', text)
 
         if effective_dry_run:
+            if store.find_duplicate(text, draft_id):
+                click.echo(f"  DRY RUN: duplicate would be skipped: {draft_id}")
+                skipped += 1
+                continue
+            publish_post(
+                client, store, draft_id, text, post.metadata, dry_run=True, image_mode=cfg.publish.image_mode,
+            )
             click.echo(f"  DRY RUN: {draft_id} ({len(text)} chars)")
             click.echo("  --- Post body ---")
             click.echo(text)
@@ -385,28 +384,10 @@ def publish(config: str, drafts_dir: str, dry_run: bool) -> None:
             continue
 
         try:
-            urn = client.create_post(
-                text=text,
-                article_url=source_url,
-                article_title=post.metadata.get("source_title", ""),
+            urn = publish_post(
+                client, store, draft_id, text, post.metadata, image_mode=cfg.publish.image_mode,
             )
             if urn:
-                # Store condensed summary for LLM memory
-                title = post.metadata.get("source_title", post.metadata.get("topic_title", draft_id))
-
-                # Extract topic tags and tools from the post body
-                hashtags = re.findall(r"#(\w+)", text)
-                tools = [t for t in ["AKS", "Terraform", "Bicep", "Kubernetes", "Foundry", "Sentinel", "Defender"]
-                         if t.lower() in text.lower()]
-
-                store.mark_published(
-                    draft_id, urn, source_url,
-                    summary=f"{title}: {text[:150]}",
-                    topic_tags=hashtags,
-                    tools_mentioned=tools,
-                    feature_slug=post.metadata.get("feature_slug", ""),
-                )
-
                 # Close lifecycle loop
                 from src.feeds.tracker import FeatureTracker
                 tracker = FeatureTracker()
@@ -417,8 +398,12 @@ def publish(config: str, drafts_dir: str, dry_run: bool) -> None:
 
                 click.echo(f"  Published: {draft_id} -> {urn}")
                 published += 1
+            else:
+                click.echo(f"  Skipped duplicate: {draft_id}")
+                skipped += 1
         except Exception:
             logger.exception("Failed to publish: %s", draft_id)
+            raise
 
     click.echo(f"Published {published} posts, skipped {skipped}")
 
@@ -735,6 +720,102 @@ def draft_repo(config: str, output_dir: str, repo: str | None) -> None:
                 click.echo(f"    Failed to generate consolidated draft for week {year}-W{week:02d}")
 
 
+@main.command(name="import-history")
+@click.argument("history_file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def import_history(history_file: Path) -> None:
+    """Import a JSON list of older post bodies for duplicate checks (no API calls)."""
+    from src import StateStore
+    from src.drafts.duplicates import content_fingerprint
+
+    entries = json.loads(history_file.read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or any(
+        not isinstance(entry, dict) or not isinstance(entry.get("body"), str) or not entry["body"].strip()
+        for entry in entries
+    ):
+        raise click.ClickException('History must be a JSON list of objects with nonempty "body" strings')
+    store = StateStore()
+    for entry in entries:
+        body = entry["body"]
+        draft_id = "imported-" + content_fingerprint(body)
+        store.mark_published(
+            draft_id, entry.get("linkedin_urn", ""), entry.get("source_url", ""),
+            summary=body[:200], body=body,
+        )
+    click.echo(f"Imported {len(entries)} historical posts. Persist data/published.json on the state branch.")
+
+
+@main.command(name="reconcile-post")
+@click.argument("draft_id")
+@click.option("--published-urn", help="Verified LinkedIn URN of the already-published post.")
+@click.option("--confirmed-not-published", is_flag=True, help="Only after verifying that the post does not exist.")
+def reconcile_post(draft_id: str, published_urn: str | None, confirmed_not_published: bool) -> None:
+    """Resolve an ambiguous API outcome after checking the LinkedIn profile."""
+    from src import StateStore
+    from src.linkedin.publisher import checkpoint_history
+
+    store = StateStore()
+    entry = store.load_published().get(draft_id)
+    if (
+        not entry or entry.get("status") != "pending"
+        or bool(published_urn) == confirmed_not_published
+        or (published_urn and not published_urn.startswith("urn:li:"))
+    ):
+        raise click.ClickException("Choose a verified post URN or --confirmed-not-published for a pending draft")
+    if published_urn:
+        store.mark_published(draft_id, published_urn, entry.get("source_url", ""), body=entry["body"])
+    else:
+        store.release_pending_post(draft_id)
+    checkpoint_history()
+    click.echo(f"Reconciled {draft_id}.")
+
+
+@main.command(name="refresh-drafts")
+def refresh_drafts() -> None:
+    """Generate new, unapproved replacements for duplicate posts."""
+    from datetime import UTC, datetime
+
+    from src import StateStore
+    from src.drafts.drafter import generate_draft, generate_topic_draft, save_draft_to_file, save_topic_draft_to_file
+    from src.feeds import load_config
+    from src.feeds.fetcher import NewsItem
+
+    store = StateStore()
+    path = store.data_dir / "refresh-requests.json"
+    if not path.exists():
+        click.echo("No duplicate replacements requested.")
+        return
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, dict):
+        raise click.ClickException("Invalid duplicate replacement history")
+    cfg = load_config()
+    for draft_id, entry in entries.items():
+        if entry["status"] != "pending":
+            continue
+        title = entry["title"]
+        if entry["source_url"]:
+            item = NewsItem(
+                title=title + " (fresh perspective)", summary=entry["body"],
+                link=entry["source_url"], published=datetime.now(UTC),
+            )
+            draft = generate_draft(item, 12, cfg.llm.model_dump())
+            if draft is None:
+                raise click.ClickException(f"Failed to generate a unique replacement for {draft_id}")
+            draft.draft_id = "replacement-" + draft_id
+            save_draft_to_file(draft)
+        else:
+            draft = generate_topic_draft({
+                "id": "replacement-" + draft_id, "title": title, "pattern": "lessons",
+                "notes": "Choose a different concrete angle. Do not repeat this old post:\n" + entry["body"],
+                "scheduled_for": datetime.now(UTC).date().isoformat(),
+            }, cfg.llm.model_dump())
+            if draft is None:
+                raise click.ClickException(f"Failed to generate a unique replacement for {draft_id}")
+            save_topic_draft_to_file(draft)
+        entry["status"] = "drafted"
+        store._save(path, entries)
+        click.echo(f"Fresh draft generated for {draft_id}; approval and merge are required.")
+
+
 @main.command(name="email-digest")
 @click.option("--config", default="config.yaml", help="Path to config file.")
 def email_digest(config: str) -> None:
@@ -754,7 +835,11 @@ def email_digest(config: str) -> None:
 @click.option("--dry-run", is_flag=True)
 def publish_scheduled(config: str, drafts_dir: str, dry_run: bool) -> None:
     """Publish posts that are due from the schedule queue."""
+    from src.feeds import load_config
     from src.publish_queue import get_due_posts, mark_failed, mark_published
+
+    cfg = load_config(config)
+    dry_run = dry_run or cfg.publish.dry_run
 
     due = get_due_posts()
     if not due:
@@ -767,19 +852,17 @@ def publish_scheduled(config: str, drafts_dir: str, dry_run: bool) -> None:
         draft_path = Path(entry["draft_path"])
         if not draft_path.exists():
             click.echo(f"  Draft not found: {draft_path}")
-            mark_failed(entry["draft_id"], "Draft file not found")
+            if not dry_run:
+                mark_failed(entry["draft_id"], "Draft file not found")
             continue
 
         click.echo(f"  Publishing: {entry['draft_id']}")
-        if dry_run:
-            click.echo(f"    DRY RUN: would publish {draft_path}")
-            continue
-
         try:
             import frontmatter
 
             from src import StateStore
             from src.linkedin.client import LinkedInClient
+            from src.linkedin.publisher import publish_post
 
             post = frontmatter.load(str(draft_path))
             body = post.content.strip()
@@ -789,20 +872,28 @@ def publish_scheduled(config: str, drafts_dir: str, dry_run: bool) -> None:
             body = re.sub(r'([^\n])\n(- )', r'\1\n\n\2', body)
 
             client = LinkedInClient()
-            client.ensure_access_token()
-            urn = client.create_post(body)
-
             store = StateStore()
-            store.mark_published(
-                entry["draft_id"],
-                urn,
-                source_url=post.metadata.get("source_url", ""),
-                summary=f"{post.metadata.get('title', '')}: {body[:150]}",
+            urn = publish_post(
+                client, store, entry["draft_id"], body, post.metadata,
+                dry_run=dry_run, image_mode=cfg.publish.image_mode,
             )
+            if dry_run:
+                if store.find_duplicate(body, entry["draft_id"]):
+                    click.echo(f"    DRY RUN: duplicate would be skipped: {draft_path}")
+                else:
+                    click.echo(f"    DRY RUN: would publish {draft_path}")
+                continue
+            if not urn:
+                from src.publish_queue import mark_duplicate
+
+                mark_duplicate(entry["draft_id"])
+                click.echo("    Duplicate skipped; fresh draft requested for approval.")
+                continue
             mark_published(entry["draft_id"])
             click.echo(f"    Published: {urn}")
         except Exception as e:
             mark_failed(entry["draft_id"], str(e))
+            raise
             click.echo(f"    Failed: {e}")
 
 

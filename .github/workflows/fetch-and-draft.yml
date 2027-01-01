@@ -16,7 +16,7 @@ permissions:
   models: read
 
 concurrency:
-  group: news-fetch-draft
+  group: linkedin-publish
   cancel-in-progress: false
 
 jobs:
@@ -81,6 +81,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
         run: python main.py draft-topic
+
+      - name: Generate fresh replacements for skipped duplicates
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: python main.py refresh-drafts
 
       - name: Check for new repos
         env:

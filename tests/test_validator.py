@@ -12,6 +12,12 @@ def _make_post(length: int = 1000, hashtags: int = 4, banned: str = "", dash: st
 
 
 class TestValidateDraft:
+    def test_professional_emoji_opt_in_is_bounded(self):
+        text = _make_post(1000, 4, emoji=" \U0001F680")
+        assert validate_draft(text, allow_emojis=True).is_valid
+        assert "\U0001F680" in sanitize_draft(text, allow_emojis=True)
+        assert not validate_draft(text + "\U0001F680\U0001F680", allow_emojis=True).is_valid
+
     def test_valid_post_passes(self):
         text = _make_post(1000, 4)
         result = validate_draft(text)

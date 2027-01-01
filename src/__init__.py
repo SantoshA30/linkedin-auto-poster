@@ -137,7 +137,65 @@ class StateStore:
     # -- Published state --
 
     def load_published(self) -> dict:
-        return self._load(self.published_path)
+        with _file_lock(self.published_path):
+            return self._read_published()
+
+    def _read_published(self) -> dict:
+        if not self.published_path.exists():
+            return {}
+        data = json.loads(self.published_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or any(not isinstance(entry, dict) for entry in data.values()):
+            raise ValueError("Invalid published history; refusing to publish without reliable duplicate checks")
+        return data
+
+    def find_duplicate(self, body: str, draft_id: str = "") -> str | None:
+        from src.drafts.duplicates import content_fingerprint, similar_content
+
+        fingerprint = content_fingerprint(body)
+        for old_id, entry in self.load_published().items():
+            if old_id == draft_id or entry.get("content_fingerprint") == fingerprint:
+                return old_id
+            old_body = entry.get("body", "")
+            if old_body and similar_content(body, old_body):
+                return old_id
+        return None
+
+    def reserve_post(self, draft_id: str, body: str, source_url: str = "") -> None:
+        from src.drafts.duplicates import content_fingerprint
+
+        with _file_lock(self.published_path):
+            data = self._read_published()
+            if draft_id in data:
+                raise ValueError(f"Draft already published or awaiting reconciliation: {draft_id}")
+            data[draft_id] = {
+                "status": "pending",
+                "body": body,
+                "source_url": source_url,
+                "content_fingerprint": content_fingerprint(body),
+                "published_at": datetime.now(UTC).isoformat(),
+            }
+            self._save_unlocked(self.published_path, data)
+
+    def release_pending_post(self, draft_id: str) -> None:
+        """Release only an unresolved reservation after manual profile verification."""
+        with _file_lock(self.published_path):
+            data = self._read_published()
+            if data.get(draft_id, {}).get("status") != "pending":
+                raise ValueError("Only a pending reservation can be released")
+            del data[draft_id]
+            self._save_unlocked(self.published_path, data)
+
+    def backfill_published_body(self, draft_id: str, body: str) -> None:
+        """Upgrade an existing legacy record using its original reviewed draft."""
+        from src.drafts.duplicates import content_fingerprint
+
+        with _file_lock(self.published_path):
+            data = self._read_published()
+            if draft_id not in data or data[draft_id].get("body"):
+                return
+            data[draft_id]["body"] = body
+            data[draft_id]["content_fingerprint"] = content_fingerprint(body)
+            self._save_unlocked(self.published_path, data)
 
     def is_published(self, draft_id: str) -> bool:
         published = self.load_published()
@@ -153,11 +211,12 @@ class StateStore:
         topic_tags: list[str] | None = None,
         tools_mentioned: list[str] | None = None,
         feature_slug: str | None = None,
+        body: str = "",
     ) -> None:
         """Record a published draft. Idempotent: skips if already present."""
         with _file_lock(self.published_path):
-            published = self._load_unlocked(self.published_path)
-            if draft_id in published:
+            published = self._read_published()
+            if draft_id in published and published[draft_id].get("status") != "pending":
                 return
             published[draft_id] = {
                 "linkedin_urn": linkedin_urn,
@@ -168,7 +227,13 @@ class StateStore:
                 "topic_tags": topic_tags or [],
                 "tools_mentioned": tools_mentioned or [],
                 "feature_slug": feature_slug or "",
+                "status": "published",
             }
+            if body:
+                from src.drafts.duplicates import content_fingerprint
+
+                published[draft_id]["body"] = body
+                published[draft_id]["content_fingerprint"] = content_fingerprint(body)
             self._save_unlocked(self.published_path, published)
 
     def get_recent_posts(self, limit: int = 20) -> list[dict]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from urllib.parse import urlparse
 
 import requests
 
@@ -114,6 +115,8 @@ class LinkedInClient:
         article_title: str | None = None,
         visibility: str = "PUBLIC",
         dry_run: bool = False,
+        image_asset: str | None = None,
+        retry_ambiguous: bool = True,
     ) -> str | None:
         """Create a LinkedIn post. Returns the post URN on success.
 
@@ -143,6 +146,12 @@ class LinkedInClient:
                 "originalUrl": article_url,
                 "title": {"text": article_title or ""},
             }]
+        if image_asset:
+            if article_url:
+                share_content["media"][0]["media"] = image_asset
+            else:
+                share_content["shareMediaCategory"] = "IMAGE"
+                share_content["media"] = [{"status": "READY", "media": image_asset}]
 
         payload: dict = {
             "author": person_urn,
@@ -159,12 +168,54 @@ class LinkedInClient:
             logger.info("DRY RUN: would post %d chars to LinkedIn", len(text))
             return None
 
-        resp = self._post_with_retry(LINKEDIN_POSTS_URL, payload)
+        resp = self._post_with_retry(
+            LINKEDIN_POSTS_URL, payload, retry_server_errors=retry_ambiguous,
+        )
         post_urn = resp.headers.get("x-restli-id", "")
+        if not post_urn:
+            raise LinkedInAPIError("LinkedIn accepted the post but returned no URN; reconcile before retrying")
         logger.info("Published post: %s", post_urn)
         return post_urn
 
-    def _post_with_retry(self, url: str, payload: dict, retries: int = 2) -> requests.Response:
+    def upload_image(self, content: bytes) -> str:
+        """Upload an original PNG using the existing member token."""
+        self.ensure_access_token()
+        response = requests.post(
+            "https://api.linkedin.com/v2/assets?action=registerUpload",
+            headers=self._headers(),
+            json={"registerUploadRequest": {
+                "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"],
+                "owner": self.get_person_urn(),
+                "serviceRelationships": [{
+                    "relationshipType": "OWNER", "identifier": "urn:li:userGeneratedContent",
+                }],
+            }},
+            timeout=30,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        if not 200 <= response.status_code < 300:
+            raise LinkedInAPIError("Image registration returned an unexpected redirect")
+        value = response.json()["value"]
+        url = value["uploadMechanism"]["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"]["uploadUrl"]
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != "api.linkedin.com" or parsed.username or parsed.password:
+            raise LinkedInAPIError("Unexpected image upload host; refusing to send member credentials")
+        asset = value["asset"]
+        if not isinstance(asset, str) or not asset.startswith("urn:li:digitalmediaAsset:"):
+            raise LinkedInAPIError("Invalid image asset returned by LinkedIn")
+        uploaded = requests.put(
+            url, data=content,
+            headers={"Authorization": f"Bearer {self.access_token}", "Content-Type": "image/png"},
+            timeout=30, allow_redirects=False,
+        )
+        if not 200 <= uploaded.status_code < 300:
+            raise LinkedInAPIError(f"Image upload failed with HTTP {uploaded.status_code}")
+        return asset
+
+    def _post_with_retry(
+        self, url: str, payload: dict, retries: int = 2, *, retry_server_errors: bool = True,
+    ) -> requests.Response:
         """POST with retry on 429/5xx."""
         for attempt in range(retries + 1):
             resp = requests.post(url, json=payload, headers=self._headers(), timeout=30)
@@ -189,6 +240,10 @@ class LinkedInClient:
                 time.sleep(wait)
                 continue
             if resp.status_code >= 500:
+                if not retry_server_errors:
+                    raise LinkedInAPIError(
+                        f"HTTP {resp.status_code}: post outcome is unknown; reconcile before retrying"
+                    )
                 logger.warning("Server error %d, retrying...", resp.status_code)
                 time.sleep(5 * (attempt + 1))
                 continue

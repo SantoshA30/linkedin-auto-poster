@@ -343,7 +343,7 @@ Local `config.yaml` is ignored by Git and is not uploaded to GitHub Actions.
 `data/` and local `drafts/` remain gitignored. Workflows explicitly force-stage
 each selected draft, and `scripts/stage_state.py` stages only persistent state:
 `seen.json`, `published.json`, `features.json`, `known_repos.json`,
-`pending-posts.json`, and `token_refreshed_at.txt`. Transient candidates and
+`pending-posts.json`, `token_refreshed_at.txt`, and `refresh-requests.json`. Transient candidates and
 `data/blocked-names.txt` are never staged by this helper.
 
 To schedule a post, add `post-tomorrow` or `post-monday` to a draft-only PR before
@@ -456,7 +456,7 @@ The file `src/drafts/voice_profile.md` controls how the AI writes. It defines:
 
 - **Writing patterns**  - How to structure different post types (observation, lessons, share, showcase, reflection)
 - **Technical depth**  - What level of specificity to use
-- **Formatting rules**  - No emoji, no em dashes, hashtag limits, character counts
+- **Formatting rules**  - Up to two relevant simple emojis, no em dashes, hashtag limits, character counts
 - **Banned patterns**  - AI-sounding phrases that trigger validation failures
 - **Anti-uniformity rules**  - Prevent every post from having the same 4-paragraph structure
 
@@ -522,6 +522,91 @@ linkedin-auto-poster/
 ```
 
 ## GitHub Actions Workflows
+
+### Content, presentation, and uniqueness
+
+**Where posts come from**
+
+- `config.example.yaml` supplies example RSS/Atom sources: Azure Updates,
+  Azure Blog, and Kubernetes Blog. Customize `feeds` in your config to change them.
+- `github_releases` adds release notes from selected GitHub repositories (the
+  example monitors the AzureRM Terraform provider).
+- `content-topics.yaml` / `content-topics.example.yaml` supplies editorial topics.
+  Repo showcase drafts come from newly discovered GitHub repositories.
+- Fetching normalizes links, filters keywords, scores significance, and tracks
+  seen articles and feature lifecycle. High-scoring items get standalone drafts;
+  lower-scoring items become roundups.
+- The research agent fetches source articles and verifies technical claims using
+  Microsoft Learn and Terraform research tools. The Copilot SDK drafts with
+  Claude Opus and critiques with GPT-5.4; voice, safety, length, and hashtag
+  validation run before a draft PR is created. Editorial topics do not run the
+  same article research step: review their technical claims before approval.
+
+**Presentation**
+
+LinkedIn UGC posts use plain text, not Markdown styling. Drafts use a strong
+opening, short mobile-friendly paragraphs, blank lines, appropriate lists, and
+3–5 relevant hashtags. The updated voice permits at most two simple relevant
+emojis, not decorative strings or fake Unicode bold fonts.
+
+`publish.image_mode` supports `auto` (default), `none`, or `card`. A draft can
+override it with `image_mode` in its frontmatter. Auto adds an original 1200×630
+PNG takeaway card only to technical posts with at least two list items;
+narrative posts remain text/article shares. Cards quote the reviewed title and
+takeaways, rather than inventing diagrams, statistics, or claims. Pillow renders
+them locally; no paid image API, stock photos, or third-party artwork is used.
+Long excerpts are shortened with an ellipsis. Upload errors stop publishing.
+The existing OAuth flow and `/v2/ugcPosts` endpoint remain unchanged. Source
+links remain article attachments, including when an image asset is supplied.
+Images are rendered at publishing time; review the title and lists in the PR.
+
+**Duplicate prevention**
+
+Immediate and scheduled publishing share the same content gate and GitHub
+Actions concurrency group. Published history now stores full bodies plus SHA-256
+fingerprints in `data/published.json` on the state branch. Normalization ignores
+case, whitespace, punctuation, emoji, URLs, and hashtags. Exact content matches
+and near matches (token overlap or sequence similarity at least 0.85, with
+length guards) are skipped even when draft IDs differ. Draft generation checks
+this history too and retries once with instructions for a different angle.
+Corrupt history fails closed rather than silently treating it as empty.
+
+Legacy records are backfilled from available original draft files before real
+publishing. Old posts without stored bodies cannot be fully compared. Ordinary
+LinkedIn posting access does **not** grant profile-history reading: the
+`r_member_social` permission is restricted. This is not a guarantee against
+arbitrary paraphrases or posts made outside this app. To cover earlier/external
+posts, import a JSON array of objects with `body` (and optional `linkedin_urn`
+and `source_url`) using:
+
+```bash
+python main.py import-history old-posts.json
+```
+
+Restore current state before importing and persist the updated
+`data/published.json` to the state branch; never commit tokens or private export
+metadata. Importing makes no LinkedIn requests.
+
+Duplicates found at publish time create `data/refresh-requests.json`.
+The next **Fetch and Draft** run executes `python main.py refresh-drafts`,
+generates fresh replacements, and creates draft PRs for approval. It never
+publishes unreviewed replacements automatically. Scheduled duplicate entries
+are marked `duplicate` rather than retried forever.
+
+Before a real API post, a `pending` content reservation is checkpointed to the
+state branch in Actions. Timeouts/5xx responses are not automatically retried:
+the post may already exist. Inspect your profile and reconcile a confirmed post:
+
+```bash
+python main.py reconcile-post DRAFT_ID --published-urn urn:li:share:VERIFIED_ID
+```
+
+Restore and persist state when reconciling locally. Pending content blocks
+reposting; do not clear it without checking LinkedIn. Only if you have confirmed
+the post does not exist, use `reconcile-post DRAFT_ID --confirmed-not-published`
+to release its reservation. Dry runs never upload
+images, create posts, or checkpoint state. All state-writing workflows must use
+the shared `linkedin-publish` concurrency group to preserve this protection.
 
 | Workflow | Trigger | What it does | Active by default |
 |---|---|---|---|

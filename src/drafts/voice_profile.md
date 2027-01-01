@@ -39,7 +39,7 @@ Santosh Kumar Adidawarpu ends with invitations, not commands. Closes with "feel 
 ### What Santosh Kumar Adidawarpu never does
 
 - Uses em dashes or en dashes (use commas, periods, or "and" instead)
-- Uses emojis in professional writing
+- Uses decorative emoji strings or more than two emojis in a post
 - Uses AI-sounding phrases: "leveraging", "driving", "unlocking", "in today's landscape", "game-changer", "deep dive into", "at the end of the day", "it goes without saying"
 - Uses arrow bullets (no unicode arrows)
 - Opens with "I'm excited to..." or "Thrilled to..."
@@ -85,7 +85,7 @@ Bad: "[Generic statement about the technology category]"
 
 ## Formatting rules for LinkedIn
 
-- No emojis anywhere
+- Up to two relevant simple emojis when they clarify a technical point; emoji-free posts are also welcome
 - No em dashes or en dashes (use commas or periods)
 - No bullet point unicode characters (use plain - dashes for lists)
 - No bold or italic (LinkedIn strips most formatting anyway)
@@ -158,4 +158,4 @@ Before finalizing any post, verify:
 2. Is there at least one specific technical detail that proves hands-on experience?
 3. Does the CTA give the reader something concrete to respond to?
 4. Would a recruiter reading this think "this person knows their stuff" not "this person writes like ChatGPT"?
-5. Is it free of em dashes, emojis, and AI-sounding phrases?
+5. Is it free of em dashes, excessive emojis, and AI-sounding phrases?

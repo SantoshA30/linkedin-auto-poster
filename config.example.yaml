@@ -72,6 +72,7 @@ linkedin:
 publish:
   max_age_days: 7           # Skip drafts older than this many days
   dry_run: false            # Set to true to preview without posting
+  image_mode: "auto"        # auto: technical takeaway cards; none: text/article only; card: always a card
 
 # --- GitHub Releases (optional) ---
 # Monitor specific repos for new releases. Not part of the Pydantic model;

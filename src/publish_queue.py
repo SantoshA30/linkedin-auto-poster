@@ -96,3 +96,11 @@ def mark_failed(draft_id: str, error: str) -> None:
             entry["status"] = "failed"
             entry["error"] = error
     _save_queue(entries)
+
+
+def mark_duplicate(draft_id: str) -> None:
+    entries = _load_queue()
+    for entry in entries:
+        if entry.get("draft_id") == draft_id:
+            entry["status"] = "duplicate"
+    _save_queue(entries)

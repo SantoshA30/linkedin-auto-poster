@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -46,6 +47,7 @@ class PublishConfig(BaseModel):
 
     max_age_days: int = 7
     dry_run: bool = False
+    image_mode: Literal["auto", "none", "card"] = "auto"
 
 
 class AppConfig(BaseModel):

@@ -1,5 +1,8 @@
 """Tests for LinkedIn API client (mocked HTTP)."""
 
+import json
+
+import pytest
 import responses
 
 from src.linkedin.client import LinkedInAuthError, LinkedInClient
@@ -161,3 +164,59 @@ class TestLinkedInClient:
             article_title="Example Article",
         )
         assert urn == "urn:li:share:article1"
+
+    @responses.activate
+    def test_image_upload_and_article_keep_source_attachment(self):
+        client = LinkedInClient(access_token="test-token")
+        client.person_urn = "urn:li:person:abc"
+        responses.add(
+            responses.POST, "https://api.linkedin.com/v2/assets?action=registerUpload",
+            json={"value": {
+                "asset": "urn:li:digitalmediaAsset:image1",
+                "uploadMechanism": {"com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {
+                    "uploadUrl": "https://api.linkedin.com/mediaUpload/test",
+                }},
+            }},
+        )
+        responses.add(responses.PUT, "https://api.linkedin.com/mediaUpload/test", status=201)
+        asset = client.upload_image(b"png")
+        responses.add(
+            responses.POST, "https://api.linkedin.com/v2/ugcPosts", status=201,
+            headers={"x-restli-id": "urn:li:share:1"},
+        )
+        client.create_post("Review this plan", article_url="https://example.com", image_asset=asset)
+        payload = json.loads(responses.calls[-1].request.body)
+        share = payload["specificContent"]["com.linkedin.ugc.ShareContent"]
+        assert share["shareMediaCategory"] == "ARTICLE"
+        assert share["media"][0]["originalUrl"] == "https://example.com"
+        assert share["media"][0]["media"] == asset
+
+    @responses.activate
+    def test_untrusted_upload_url_is_rejected_before_sending_token(self):
+        from src.linkedin.client import LinkedInAPIError
+
+        client = LinkedInClient(access_token="test-token")
+        client.person_urn = "urn:li:person:abc"
+        responses.add(
+            responses.POST, "https://api.linkedin.com/v2/assets?action=registerUpload",
+            json={"value": {
+                "asset": "urn:li:digitalmediaAsset:image1",
+                "uploadMechanism": {"com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {
+                    "uploadUrl": "https://example.com/collect",
+                }},
+            }},
+        )
+        with pytest.raises(LinkedInAPIError, match="upload host"):
+            client.upload_image(b"png")
+        assert len(responses.calls) == 1
+
+    @responses.activate
+    def test_ambiguous_server_failure_is_not_retried(self):
+        from src.linkedin.client import LinkedInAPIError
+
+        client = LinkedInClient(access_token="test-token")
+        client.person_urn = "urn:li:person:abc"
+        responses.add(responses.POST, "https://api.linkedin.com/v2/ugcPosts", status=503)
+        with pytest.raises(LinkedInAPIError, match="outcome is unknown"):
+            client.create_post("Reviewed post", retry_ambiguous=False)
+        assert len(responses.calls) == 1

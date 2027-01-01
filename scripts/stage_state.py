@@ -10,6 +10,7 @@ STATE_FILES = (
     "known_repos.json",
     "pending-posts.json",
     "token_refreshed_at.txt",
+    "refresh-requests.json",
 )
 
 
