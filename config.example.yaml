@@ -7,7 +7,7 @@
 # --- Author ---
 # Your name as it appears on LinkedIn. Used in AI prompts so posts sound like you.
 # Can also be set via the AUTHOR_NAME environment variable.
-author_name: "Your Name"
+author_name: "Santosh Kumar Adidawarpu"
 
 # --- News Sources ---
 # RSS/Atom feeds to monitor. Each entry needs a display name and feed URL.

@@ -667,7 +667,7 @@ the shared `linkedin-publish` concurrency group to preserve this protection.
 ### config.yaml Reference
 
 ```yaml
-author_name: "Your Name"        # Used in AI prompts
+author_name: "Santosh Kumar Adidawarpu"        # Used in AI prompts
 
 feeds:                           # RSS/Atom feeds to monitor
   - name: "Feed Name"

@@ -71,7 +71,7 @@ def _get_author_name() -> str:
                 return cfg["author_name"]
         except Exception:
             pass
-    return "Your Name"
+    return "Santosh Kumar Adidawarpu"
 
 
 @dataclass
