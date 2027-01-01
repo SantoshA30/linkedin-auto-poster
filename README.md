@@ -316,6 +316,9 @@ python main.py auto-post --focus ai-ml --image-mode card --max-posts 1
 Autonomous drafts reject common unsupported personal-experience claims and retry
 with factual recommendations. This is a heuristic safety check, not a guarantee
 that every generated claim is correct.
+Research and drafting share article-text extraction that prefers `article`/`main`
+content and removes navigation, headers and footers before truncation; the critic
+also receives the fetched article rather than only the RSS excerpt.
 
 #### d. Configure production approval and optional posting labels
 

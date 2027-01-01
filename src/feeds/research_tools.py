@@ -5,7 +5,6 @@ from __future__ import annotations
 import concurrent.futures
 import ipaddress
 import logging
-import re
 import socket
 from urllib.parse import urlparse
 
@@ -61,12 +60,9 @@ def fetch_article(url: str, max_length: int = 2000) -> str:
         except requests.RequestException as e:
             return f"Fetch failed: {e}"
 
-    # Strip HTML
-    text = re.sub(r"<script[^>]*>.*?</script>", "", resp.text, flags=re.DOTALL | re.IGNORECASE)
-    text = re.sub(r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL | re.IGNORECASE)
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text[:max_length]
+    from src.feeds.article_fetcher import _extract_text
+
+    return _extract_text(resp.text, max_length)
 
 
 def search_microsoft_learn(query: str, max_results: int = 3) -> str:

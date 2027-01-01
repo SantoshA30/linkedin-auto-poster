@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from html import unescape
 from urllib.parse import urlparse
 
 import requests
@@ -47,24 +48,34 @@ def fetch_article_text(url: str, timeout: int = 15) -> str | None:
     return _extract_text(resp.text)
 
 
-def _extract_text(html: str) -> str:
+def _extract_text(html: str, max_length: int = MAX_ARTICLE_LENGTH) -> str:
     """Extract readable text from HTML, removing tags and scripts."""
     # Remove script/style blocks
     text = re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    for tag in ("article", "main"):
+        content = re.search(
+            rf"<{tag}(?:\s[^>]*)?>(.*?)</{tag}\s*>", text, flags=re.DOTALL | re.IGNORECASE,
+        )
+        if content:
+            text = content.group(1)
+            break
+    for tag in ("nav", "header", "footer"):
+        text = re.sub(
+            rf"<{tag}(?:\s[^>]*)?>.*?</{tag}\s*>", "", text, flags=re.DOTALL | re.IGNORECASE,
+        )
     # Remove HTML tags
     text = re.sub(r"<[^>]+>", " ", text)
     # Decode common entities
-    text = text.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-    text = text.replace("&quot;", '"').replace("&#39;", "'").replace("&nbsp;", " ")
+    text = unescape(text)
     # Normalize whitespace
     text = re.sub(r"\s+", " ", text).strip()
     # Truncate
-    if len(text) > MAX_ARTICLE_LENGTH:
+    if len(text) > max_length:
         # Cut at last sentence boundary
-        truncated = text[:MAX_ARTICLE_LENGTH]
+        truncated = text[:max_length]
         last_period = max(truncated.rfind(". "), truncated.rfind(".\n"))
-        if last_period > MAX_ARTICLE_LENGTH // 2:
+        if last_period > max_length // 2:
             text = text[:last_period + 1]
         else:
             text = truncated

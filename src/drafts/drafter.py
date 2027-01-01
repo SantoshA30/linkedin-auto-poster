@@ -464,7 +464,7 @@ def generate_draft(
     if memory:
         user_prompt += f"\n\n{memory}"
 
-    source_ctx = f"{item.title}: {item.summary[:200]}"
+    source_ctx = f"{item.title}: {source_article if require_evidence else item.summary[:200]}"
     critic_system = _build_critic_prompt(source_ctx, evidence=evidence) + autonomous_guidance
 
     for attempt in range(2):

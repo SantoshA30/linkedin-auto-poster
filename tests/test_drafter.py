@@ -11,6 +11,19 @@ from src.drafts.drafter import DraftPost, _make_draft_id, save_draft_to_file
 from src.feeds.fetcher import NewsItem
 
 
+@pytest.mark.parametrize("tag", ["article", "main", "div"])
+def test_article_grounding_excludes_navigation_before_truncating(tag):
+    from src.feeds.article_fetcher import _extract_text
+
+    html = (
+        "<html><nav>" + "Unrelated Chromebook navigation. " * 100 + "</nav>"
+        f"<{tag}><header>Site menu</header><p>Gemini in Gmail &amp; Chrome.</p>"
+        f"<p>Verified AI notes.</p><footer>Unrelated products</footer></{tag}></html>"
+    )
+    assert _extract_text(html) == "Gemini in Gmail & Chrome. Verified AI notes."
+    assert _extract_text(html, max_length=32) == "Gemini in Gmail & Chrome."
+
+
 @pytest.mark.parametrize(
     "claim,require_evidence,use_critique",
     [
