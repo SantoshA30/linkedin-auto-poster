@@ -59,7 +59,7 @@ All pipeline execution happens in GitHub Actions, not locally. Only run locally 
 ## Architecture
 - src/feeds/research_agent.py - evidence-gathering agent (Learn search, Terraform verify, article fetch)
 - src/feeds/research_tools.py - 3 research tools used by the agent
-- src/drafts/drafter.py - dual-model pipeline (GPT-4.1 drafts, Claude Haiku 4.5 critiques)
+- src/drafts/drafter.py - draft and critique pipeline (GPT-4.1 for both)
 - src/drafts/copilot_client.py - GitHub Copilot SDK wrapper
 - src/drafts/validator.py - content safety + banned phrase validation + line break sanitizer
 - src/feeds/ - RSS + GitHub Releases fetching

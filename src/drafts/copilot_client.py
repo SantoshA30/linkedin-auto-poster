@@ -38,8 +38,8 @@ def _create_client() -> CopilotClient:
 
 # Models configuration
 DEFAULT_DRAFT_MODEL = "gpt-4.1"
-DEFAULT_CRITIC_MODEL = "claude-haiku-4.5"
-FALLBACK_MODELS = ["claude-haiku-4.5"]
+DEFAULT_CRITIC_MODEL = "gpt-4.1"
+FALLBACK_MODELS = ["gpt-4.1"]
 
 
 async def _send_and_collect(session, message: str) -> str:
@@ -240,8 +240,8 @@ async def run_draft_pipeline(
     """
     draft_model = config.get("draft_model", DEFAULT_DRAFT_MODEL)
     critic_model = config.get("critic_model", DEFAULT_CRITIC_MODEL)
-    draft_models = [draft_model] + FALLBACK_MODELS
-    critic_models = [critic_model, "gpt-4.1"]
+    draft_models = list(dict.fromkeys([draft_model] + FALLBACK_MODELS))
+    critic_models = list(dict.fromkeys([critic_model] + FALLBACK_MODELS))
 
     draft_model_used = None
     critic_model_used = None
