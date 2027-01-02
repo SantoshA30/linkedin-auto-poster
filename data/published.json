@@ -1,0 +1,152 @@
+{
+  "topic-2026-05-01-iac-best-practices": {
+    "linkedin_urn": "urn:li:share:7544732155940360192",
+    "published_at": "2027-01-01T11:52:00.619393+00:00",
+    "source_url": "",
+    "pr_number": null,
+    "summary": "Infrastructure as Code best practices I've learned: Watching a team try to manage Terraform scripts outside of Git, never again. Every time, someone asks who changed what, and nobody knows. Traceabili",
+    "topic_tags": [
+      "CloudArchitecture",
+      "Terraform",
+      "InfrastructureAsCode",
+      "Azure",
+      "DevOps"
+    ],
+    "tools_mentioned": [
+      "Terraform",
+      "Bicep"
+    ],
+    "feature_slug": "",
+    "body": "Watching a team try to manage Terraform scripts outside of Git, never again. Every time, someone asks who changed what, and nobody knows. Traceability is everything. I keep every IaC change in version control, no exceptions.\n\nEarly on, I embedded region and SKU details right in my Terraform files. Looked simple at first, but re-use was a nightmare. Now, I push all environment-specific values into variable files or parameters. More setup, but spinning up a new region is almost painless.\n\nTesting in non-prod has saved me more than once. One misplaced comma in a Bicep template once took down a dev cluster. Since then, I never skip a test run before merging.\n\nTerraform and Bicep have made this easier, but the habits matter more than the tools. Version control, config separation, and always testing, these have kept my cloud environments stable.\n\n#CloudArchitecture #Terraform #InfrastructureAsCode #Azure #DevOps",
+    "content_fingerprint": "ed9fcbd910c5fdc2240982695ed953ffe8ee5a24756c28a42f14a39f7efc3080"
+  },
+  "roundup-2027-01-01": {
+    "linkedin_urn": "urn:li:share:7544732157710204929",
+    "published_at": "2027-01-01T11:52:01.059677+00:00",
+    "source_url": "",
+    "pr_number": null,
+    "summary": "roundup-2027-01-01: Watched kube-apiserver GC pressure quietly throttle control plane performance in a few large clusters this year. Especially when Pod specs get heavy, ",
+    "topic_tags": [
+      "Kubernetes",
+      "AKS",
+      "CloudArchitecture",
+      "PlatformEngineering"
+    ],
+    "tools_mentioned": [
+      "AKS",
+      "Kubernetes"
+    ],
+    "feature_slug": "",
+    "body": "Watched kube-apiserver GC pressure quietly throttle control plane performance in a few large clusters this year. Especially when Pod specs get heavy, sidecars, probes, affinity rules, the memory allocations add up fast. With Kubernetes v1.38, I’m seeing a 54% drop in API server CPU at 1,000 QPS and a 2.7x jump in healthy write ceiling (from 1,800 to 4,800 QPS). Not theoretical, these numbers mean scaling big clusters without hitting unpredictable GC walls feels possible now.\n\nI used to blame etcd for every slowdown. Turns out, the Go runtime’s allocation ceiling was the real bottleneck. The new per-request allocation benchmarks and the option to opt out of managedFields are changes I’ll notice right after upgrade.\n\nFor platform teams, this release isn’t about shiny features. It’s about finally getting predictable, stable scaling. I’ve seen API servers degrade under bursty load and stay stuck until traffic drops. These changes look like the fix I’ve been waiting for.\n\nFull details: https://kubernetes.io/blog/2026/12/29/kubernetes-v1-38-api-server-write-throughput/\n\n#Kubernetes #AKS #CloudArchitecture #PlatformEngineering",
+    "content_fingerprint": "b6105ce057ced05d7a71122f78bac09f0ed239bed5f4b5ceb38cfde88e3f57d2"
+  },
+  "topic-2027-01-01-repo-week-2026-W53": {
+    "linkedin_urn": "urn:li:share:7544732159568207872",
+    "published_at": "2027-01-01T11:52:01.998950+00:00",
+    "source_url": "",
+    "pr_number": null,
+    "summary": "Repos I open-sourced this week: Three new repos went public this week. Each came out of a real gap I kept hitting, either in my own workflow or working with enterprise teams.\n\nFirst ",
+    "topic_tags": [
+      "InfrastructureAsCode",
+      "DevOps",
+      "OpenSource",
+      "Azure",
+      "AI"
+    ],
+    "tools_mentioned": [
+      "Terraform",
+      "Kubernetes"
+    ],
+    "feature_slug": "",
+    "body": "Three new repos went public this week. Each came out of a real gap I kept hitting, either in my own workflow or working with enterprise teams.\n\nFirst up: linkedin-auto-poster. I wanted to keep my LinkedIn presence active, but didn’t have hours to spare every week. This tool pulls from Azure, Kubernetes, and Terraform news feeds, drafts posts, and routes them through a PR workflow for review. I’ve been impressed by how natural the updates sound, no cringe, just solid, relevant posts. Repo: https://github.com/SantoshA30/linkedin-auto-poster\n\nNext: ai-medicine-intelligence-ocr. Healthcare bills and medicine labels are a mess, tiny fonts, blurry photos, inconsistent layouts. I built this to use local-first OCR and ML to turn those images into structured, reviewable data. No cloud round-trips. It’s still a proof of concept, but already helps me make sense of bills that used to take minutes to decipher. Repo: https://github.com/SantoshA30/ai-medicine-intelligence-ocr\n\nFinally: Loan360. I kept hearing from banking teams about the pain of getting a full view of lending operations. This repo pulls together loan data, risk signals, and workflow status in one place. Still early, but I’m already seeing it surface bottlenecks that were easy to miss before.\n\nIf you kick the tires on any of these, let me know what you run into. Real-world feedback always teaches me something new.\n\n#InfrastructureAsCode #DevOps #OpenSource #Azure #AI",
+    "content_fingerprint": "031287d79b50abd431cd76f758c7675b68d6607943c93008e40241488443eb52"
+  },
+  "roundup-2027-01-01-ai-ml": {
+    "status": "published",
+    "body": "A faster AI model is only useful if it does the job reliably.\n\nGoogle's December recap puts Gemini Helium's focus on efficient inference alongside Gemini Titanium's cybersecurity focus. Different jobs, different model choices. The year-end recap also highlights separate TPU chips for training and inference.\n\nThat leaves me with a practical checklist for an AI pipeline:\n\n- Test answers against a small, representative evaluation set.\n\n- Measure end-to-end latency, not just model response time.\n\n- Check permissions and source citations before adding agents to a workflow.\n\nI'm more interested in how these models behave on a repeatable task than another launch headline.\n\nWhat do you measure first when trialling a new model, answer quality or latency?\n\nSources:\nhttps://blog.google/innovation-and-ai/technology/ai/google-ai-updates-december-2026/\nhttps://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026/\n\n#AI #CloudArchitecture #PlatformEngineering",
+    "source_url": "https://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026/",
+    "content_fingerprint": "5aa0ae1d2327b4c1f26da03802265d707fe6f4efd9c7621179df217e17fe75a3",
+    "published_at": "2027-01-01T14:02:39.459694+00:00",
+    "confirmation": "manual-profile-check",
+    "confirmed_at": "2027-01-01T14:14:05.748017+00:00",
+    "summary": "A faster AI model is only useful if it does the job reliably.\n\nGoogle's December recap puts Gemini Helium's focus on efficient inference alongside Gemini Titanium's cybersecurity focus. Different jobs"
+  },
+  "auto-2026-12-29-60-of-our-biggest-announcements-in-2026-227065-20270101T151615031526": {
+    "linkedin_urn": "urn:li:share:7544783564731613184",
+    "published_at": "2027-01-01T15:16:17.461112+00:00",
+    "source_url": "https://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026/",
+    "pr_number": null,
+    "summary": "60 of our biggest announcements in 2026: Saw the Gemini model demos and the new Workspace integrations in Google's 2026 recap. The pace is wild, Search, Android, even developer tooling all ge",
+    "topic_tags": [
+      "AI",
+      "CloudArchitecture",
+      "Security",
+      "Gemini",
+      "PlatformEngineering"
+    ],
+    "tools_mentioned": [],
+    "feature_slug": "",
+    "status": "published",
+    "body": "Saw the Gemini model demos and the new Workspace integrations in Google's 2026 recap. The pace is wild, Search, Android, even developer tooling all getting major AI upgrades. I keep running into the same challenge: as soon as we try to wire up something like Gemini or a new API into a real enterprise stack, the separation between experimentation and production becomes non-negotiable.\n\nI've learned the hard way, rolling out a new API without a rollback plan, skipping a security review because \"it's just a prototype,\" or assuming a managed service is secure out of the box. Each time, the risk isn't theoretical. It's a late-night incident or a compliance audit surprise.\n\nNow, before piloting anything, Gemini, a new Workspace extension, or even a Search API, I ask: how will we monitor, audit, and revert if needed? If I can't answer that, it's not ready for production.\n\n#AI #CloudArchitecture #Security #Gemini #PlatformEngineering",
+    "content_fingerprint": "063ec825fb571b310e187f34ea64234aa37cb5a5d172575d4eee63e663396e11"
+  },
+  "auto-2026-12-29-the-latest-ai-news-we-announced-in-december-2026-3a3861-20270101T163726696066": {
+    "linkedin_urn": "urn:li:share:7544804000932446208",
+    "published_at": "2027-01-01T16:37:29.951873+00:00",
+    "source_url": "https://blog.google/innovation-and-ai/technology/ai/google-ai-updates-december-2026/",
+    "pr_number": null,
+    "summary": "The latest AI news we announced in December 2026: Curved arc highlights now make it easy to spot Frontier and creative models like Gemini Titanium, Nano Banana 3, and Lyria 4 in the Gemini lineup. Thi",
+    "topic_tags": [
+      "AI",
+      "Gemini",
+      "CloudSecurity",
+      "Google",
+      "InfrastructureAsCode"
+    ],
+    "tools_mentioned": [],
+    "feature_slug": "",
+    "status": "published",
+    "body": "Curved arc highlights now make it easy to spot Frontier and creative models like Gemini Titanium, Nano Banana 3, and Lyria 4 in the Gemini lineup. This small UI touch stands out above the cards for these models on light blue.\n\n- Gemini Helium matches top intelligence scores while using over 40% fewer output tokens, which means faster inference and lower costs.\n\n- Gemini Titanium is built for cybersecurity, finding 5x more verified vulnerabilities than other models in its class, directly addressing AI-assisted threats.\n\n- Nano Banana 3 enables precise, object-level image editing, while Lyria 4 supports timestamped, multi-track studio music generation. Specialized models are now practical for both creative and technical workflows.\n\nI think it's smart to revisit your model choices, specialized options may now outperform general-purpose models for many real-world tasks.\n\n#AI #Gemini #CloudSecurity #Google #InfrastructureAsCode\n\nSource: https://blog.google/innovation-and-ai/technology/ai/google-ai-updates-december-2026/",
+    "content_fingerprint": "2582c09ed3696d9da19678b51f06845fc0f4146b00cae77fc8ff7e806cbc1d56"
+  },
+  "auto-2026-12-29-60-of-our-biggest-announcements-in-2026-227065-20270101T164326735121": {
+    "linkedin_urn": "urn:li:share:7544805508046536704",
+    "published_at": "2027-01-01T16:43:29.346613+00:00",
+    "source_url": "https://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026/",
+    "pr_number": null,
+    "summary": "60 of our biggest announcements in 2026: Gemini showing up in Gmail and Chrome. Project Genie opening up interactive worlds. 2026 was packed with technical leaps at Google.\n\n- Gemini models n",
+    "topic_tags": [
+      "AI",
+      "Gemini",
+      "CloudArchitecture",
+      "Google",
+      "PlatformEngineering"
+    ],
+    "tools_mentioned": [],
+    "feature_slug": "",
+    "status": "published",
+    "body": "Gemini showing up in Gmail and Chrome. Project Genie opening up interactive worlds. 2026 was packed with technical leaps at Google.\n\n- Gemini models now power context-aware help in Gmail and Chrome, with \"Personal Intelligence\" connecting across Google apps for more seamless assistance.\n\n- Project Genie launched as an experimental platform for interactive, agent-driven environments, blending productivity and entertainment in new ways.\n\n- New Gemini variants (3.1 Pro, Deep Think) are tackling complex science and engineering tasks, while creative tools like Nano Banana 2 and Lyria 3 speed up image, video, and music generation.\n\nI think the scale and speed of these integrations are worth watching. \"Personal Intelligence\" is moving from concept to reality fast.\n\n#AI #Gemini #CloudArchitecture #Google #PlatformEngineering",
+    "content_fingerprint": "71b04d27624f1593699ffe12b45e50a999b0da5077b6c7cda482228887b55a1f"
+  },
+  "auto-2026-12-30-amazon-sagemaker-optimized-generative-ai-inference-610b85-20270102T062740404438": {
+    "linkedin_urn": "urn:li:share:7545012933752348672",
+    "published_at": "2027-01-02T06:27:43.549339+00:00",
+    "source_url": "https://aws.amazon.com/blogs/machine-learning/amazon-sagemaker-optimized-generative-ai-inference-recommendations-are-now-available-on-your-amazon-sagemaker-hyperpod-clusters/",
+    "pr_number": null,
+    "summary": "Amazon SageMaker Optimized Generative AI inference recommendations are now available on your Amazon SageMaker HyperPod clusters: Watching teams struggle with LLM serving configs, deploy, test, tweak, ",
+    "topic_tags": [
+      "AI",
+      "CloudArchitecture",
+      "Kubernetes",
+      "AmazonSageMaker",
+      "DevOps"
+    ],
+    "tools_mentioned": [
+      "Kubernetes"
+    ],
+    "feature_slug": "",
+    "status": "published",
+    "body": "Watching teams struggle with LLM serving configs, deploy, test, tweak, repeat, always looked tedious. Now, Amazon SageMaker HyperPod clusters can automate that loop.\n\nThree concrete points from the latest update:\n\n- Inference recommendation jobs now benchmark multiple serving configurations directly on a HyperPod node, using your real traffic patterns.\n\n- The system tests variables like serving container, tensor parallelism, speculative decoding, model copies per instance, and concurrent requests per copy. It then returns a ranked list of deployment-ready Kubernetes manifests, each with measured results.\n\n- You can set a goal, maximize throughput, minimize time to first token, or lower cost. The job applies model-specific optimizations (like EAGLE 3 speculative decoding or kernel tuning) to match your target.\n\nI think this kind of automation is a practical win for anyone deploying large language models. Less guesswork, more data-driven decisions.\n\n#AI #CloudArchitecture #Kubernetes #AmazonSageMaker #DevOps\n\nSource: https://aws.amazon.com/blogs/machine-learning/amazon-sagemaker-optimized-generative-ai-inference-recommendations-are-now-available-on-your-amazon-sagemaker-hyperpod-clusters/",
+    "content_fingerprint": "063bfe6112c33a61917211c1882cd23d2be2016d1ce5130be0bf03badefdf9f8"
+  }
+}

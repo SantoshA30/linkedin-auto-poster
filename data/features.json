@@ -1,0 +1,30 @@
+{
+  "amazon-sagemaker-optimized-generative-ai-inference-recommendations-your-amazon-s": {
+    "name": "Amazon SageMaker Optimized Generative AI inference recommendations are now available on your Amazon SageMaker HyperPod clusters",
+    "first_seen": "2026-12-30T23:30:18+00:00",
+    "stages": [
+      {
+        "stage": "ga",
+        "date": "2026-12-30T23:30:18+00:00",
+        "source_url": "https://aws.amazon.com/blogs/machine-learning/amazon-sagemaker-optimized-generative-ai-inference-recommendations-are-now-available-on-your-amazon-sagemaker-hyperpod-clusters/"
+      }
+    ],
+    "current_stage": "ga",
+    "posted_stages": [],
+    "last_posted": null
+  },
+  "introducing-amazon-bedrock-managed-agents-openai": {
+    "name": "Introducing Amazon Bedrock Managed Agents for OpenAI (preview)",
+    "first_seen": "2026-12-28T17:08:11+00:00",
+    "stages": [
+      {
+        "stage": "preview",
+        "date": "2026-12-28T17:08:11+00:00",
+        "source_url": "https://aws.amazon.com/blogs/machine-learning/introducing-amazon-bedrock-managed-agents-for-openai-preview/"
+      }
+    ],
+    "current_stage": "preview",
+    "posted_stages": [],
+    "last_posted": null
+  }
+}

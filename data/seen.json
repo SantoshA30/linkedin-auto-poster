@@ -1,0 +1,27 @@
+{
+  "https://kubernetes.io/blog/2026/12/29/kubernetes-v1-38-api-server-write-throughput": {
+    "title_hash": "6d8939cfc3630f52",
+    "first_seen": "2027-01-01T11:10:41.186285+00:00",
+    "source_feed": "Kubernetes Blog"
+  },
+  "https://blog.google/innovation-and-ai/technology/ai/google-announcements-recap-2026": {
+    "title_hash": "41a421305500e5f8",
+    "first_seen": "2027-01-01T13:33:29.351109+00:00",
+    "source_feed": "Google AI Blog"
+  },
+  "https://blog.google/innovation-and-ai/technology/ai/google-ai-updates-december-2026": {
+    "title_hash": "97a75113a2997c66",
+    "first_seen": "2027-01-01T13:33:29.351385+00:00",
+    "source_feed": "Google AI Blog"
+  },
+  "https://blog.google/products-and-platforms/products/search/new-years-resolutions-tips-2027": {
+    "title_hash": "10779a544b4b07c4",
+    "first_seen": "2027-01-01T13:33:29.351651+00:00",
+    "source_feed": "Google AI Blog"
+  },
+  "https://aws.amazon.com/blogs/machine-learning/amazon-sagemaker-optimized-generative-ai-inference-recommendations-are-now-available-on-your-amazon-sagemaker-hyperpod-clusters": {
+    "title_hash": "635e7893a20322d1",
+    "first_seen": "2027-01-02T06:27:44.745393+00:00",
+    "source_feed": "AWS Machine Learning Blog"
+  }
+}
