@@ -5,7 +5,7 @@
 name: Fetch and Draft
 
 on:
-  # Manual editorial drafts; auto-publish.yml handles unattended weekday news.
+  # Manual editorial drafts; auto-publish.yml handles unattended daily news.
   workflow_dispatch:
     inputs:
       content_focus:

@@ -69,7 +69,7 @@ All pipeline execution happens in GitHub Actions, not locally. Only run locally 
 - content-topics.yaml - content calendar
 
 ## Posting workflow
-- auto-publish.yml runs weekdays at 03:30 UTC (9:00 AM IST) and publishes one validated unique news post without approval; a published source is never reused
+- auto-publish.yml runs daily at 03:30 UTC (9:00 AM IST) and publishes one validated unique news post without approval; a published source is never reused
 - Merged draft-only PRs require production reviewer approval; approve-post is optional
 - post-tomorrow / post-monday labels select queueing after production approval
 - Labels are mutually exclusive

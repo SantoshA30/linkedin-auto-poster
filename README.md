@@ -19,7 +19,7 @@ flowchart TD
     D --> E[GPT-4.1 drafts; Claude Haiku 4.5 critiques]
     E --> F[Sanitize, validate, and check duplicates]
     F --> G{Publishing path}
-    G -->|Weekdays, up to 1 post| H[Automatic publishing]
+    G -->|Daily, up to 1 post| H[Automatic publishing]
     G -->|Editorial| I[GitHub PR review and merge]
     I --> J[Production reviewer approval]
     J --> K{Publish now or queue}
@@ -30,7 +30,7 @@ flowchart TD
     L --> N[Save publishing state]
 ```
 
-News is collected and ranked by keyword rules. News drafts use the research agent; topic drafts skip research. Generated posts are sanitized and checked for length, hashtags, banned phrases, PII, blocked names, URLs, and duplicates. Invalid drafts get one retry. Scheduled news can publish automatically on weekdays at 03:30 UTC (9:00 AM IST); editorial drafts go through PR review and production approval. Approved posts can be published immediately or queued for a scheduled time.
+News is collected and ranked by keyword rules. News drafts use the research agent; topic drafts skip research. Generated posts are sanitized and checked for length, hashtags, banned phrases, PII, blocked names, URLs, and duplicates. Invalid drafts get one retry. Scheduled news can publish automatically every day at 03:30 UTC (9:00 AM IST); editorial drafts go through PR review and production approval. Approved posts can be published immediately or queued for a scheduled time.
 
 ### Capabilities and ML
 
@@ -281,12 +281,12 @@ If you want content safety to block specific company/customer names from appeari
 
 #### c. Automatic publishing schedule
 
-`auto-publish.yml` already runs on weekdays at 03:30 UTC (9:00 AM IST):
+`auto-publish.yml` already runs every day at 03:30 UTC (9:00 AM IST):
 
 ```yaml
 on:
   schedule:
-    - cron: '30 3 * * 1-5'  # Weekdays at 03:30 UTC
+    - cron: '30 3 * * *'  # Daily at 03:30 UTC
   workflow_dispatch:         # Manual trigger always available
 ```
 
@@ -305,7 +305,7 @@ To publish an AI/ML post with an image, select **content_focus: ai-ml** and
 **image_mode: card**, then uncheck **dry_run**. A card is an original 1200x630 PNG
 with the post title and up to three takeaways; upload failure stops publishing
 rather than silently posting text only. **configured** preserves
-`publish.image_mode`, and the weekday schedule keeps the configured topic mix
+`publish.image_mode`, and the daily schedule keeps the configured topic mix
 and image-selection defaults. The equivalent CLI is:
 
 ```bash
@@ -348,7 +348,7 @@ This label is automatically added to draft PRs by the workflow.
 #### f. How the automation works once set up
 
 ```
-Weekdays 03:30 UTC: auto-publish.yml
+Daily 03:30 UTC: auto-publish.yml
   Fetch -> source research -> draft/critic -> safety/duplicates -> LinkedIn
   No PR or production approval is required.
 
@@ -695,7 +695,7 @@ the shared `linkedin-publish` concurrency group to preserve this protection.
 | `security.yml` | push, PR, weekly cron | pip-audit dependency scanning | Yes |
 | `codeql.yml` | push, PR, weekly cron | CodeQL Python scanning | Public repos only |
 | `dependency-review.yml` | PR | Reviews dependency changes | Public repos with Dependency graph enabled |
-| `auto-publish.yml` | weekday 03:30 UTC / manual | Generates and publishes at most one unique news post without approval | Cron enabled; manual dry-run default |
+| `auto-publish.yml` | daily 03:30 UTC / manual | Generates and publishes at most one unique news post without approval | Cron enabled; manual dry-run default |
 | `fetch-and-draft.yml` | manual | Fetches news, generates editorial drafts, creates PRs | Manual only |
 | `publish-approved.yml` | merged draft-only PR / manual diagnostics | Waits for production approval, then publishes only this PR's drafts | Requires configured production reviewers |
 | `publish-scheduled.yml` | hourly cron / manual | Publishes already-approved due queue entries; optional dry-run | Cron enabled; no additional approval |
