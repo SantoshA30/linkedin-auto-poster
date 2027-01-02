@@ -88,7 +88,7 @@ filter:
 # --- LLM Configuration ---
 # Settings passed to the Copilot SDK for AI text generation.
 # The provider/model here are defaults; the pipeline uses its own model
-# selection (GPT-4.1 for drafts, Claude Haiku 4.5 for critique) via copilot_client.py.
+# selection (GPT-4.1 for drafts and critique) via copilot_client.py.
 llm:
   provider: "azure_openai"  # Provider identifier (used for config, not routing)
   model: "gpt-4o"           # Default model name

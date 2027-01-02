@@ -16,7 +16,7 @@ flowchart TD
     B --> C[Research article and verify claims]
     B -. topic drafts skip research .-> D[Draft in configured voice]
     C --> D
-    D --> E[GPT-4.1 drafts; Claude Haiku 4.5 critiques]
+    D --> E[GPT-4.1 drafts, then critiques]
     E --> F[Sanitize, validate, and check duplicates]
     F --> G{Publishing path}
     G -->|Daily, up to 1 post| H[Automatic publishing]
@@ -38,12 +38,12 @@ News is collected and ranked by keyword rules. News drafts use the research agen
 |---|---|
 | Feed collection and relevance scoring | `src/feeds/fetcher.py`, `src/feeds/filter.py`; deterministic RSS/release handling and keyword rules |
 | Source research | `src/feeds/research_agent.py`, `src/feeds/research_tools.py`; article fetch, Microsoft Learn search, Terraform resource checks |
-| Drafting and critique | `src/drafts/drafter.py`, `src/drafts/copilot_client.py`; GPT-4.1 writes and Claude Haiku 4.5 critiques through the Copilot SDK |
+| Drafting and critique | `src/drafts/drafter.py`, `src/drafts/copilot_client.py`; GPT-4.1 writes and then critiques through the Copilot SDK |
 | Safety, formatting, and duplicate checks | `src/drafts/validator.py`, `src/drafts/duplicates.py`; code-based checks before saving or publishing |
 | Publishing and scheduling | `src/linkedin/`, `src/publish_queue.py`; LinkedIn API posts and approved scheduled posts |
 | Optional Copilot writer skill | `examples/copilot-writer-skill.md`; install manually for Copilot CLI writing, not used by the app's automated pipeline |
 
-**Do we use ML?** Yes: GPT-4.1 and Claude Haiku 4.5 are machine-learning language models used for research assistance, drafting, and critique. The project does not train its own model or use a custom ML classifier; news scoring is rule-based. The optional writer skill is a set of writing instructions, not an ML model, and is not part of the automated pipeline.
+**Do we use ML?** Yes: GPT-4.1 is a machine-learning language model used for research assistance, drafting, and critique. The project does not train its own model or use a custom ML classifier; news scoring is rule-based. The optional writer skill is a set of writing instructions, not an ML model, and is not part of the automated pipeline.
 
 ### Adapting for Your Use Case
 
@@ -63,11 +63,11 @@ This is not Azure-specific. Update `config.yaml` with your feeds and keywords, a
 |---|---|---|---|
 | Python 3.12+ | Runtime | [python.org](https://python.org) | 3.13+ also works |
 | GitHub account | PR workflow, Actions, API | [github.com](https://github.com) | Free tier works |
-| GitHub Copilot subscription | AI model access via Copilot SDK | [github.com/features/copilot](https://github.com/features/copilot) | Required for Claude/GPT access. Individual, Business, or Enterprise plan. |
+| GitHub Copilot subscription | AI model access via Copilot SDK | [github.com/features/copilot](https://github.com/features/copilot) | Required for model access. Individual, Business, or Enterprise plan. |
 | LinkedIn Developer App | Posting to LinkedIn | [developer.linkedin.com](https://developer.linkedin.com) | Requires a LinkedIn company page. "Share on LinkedIn" product must be approved. |
 | Git | Version control | [git-scm.com](https://git-scm.com) | |
 
-> **Note:** The AI models (GPT-4.1, Claude Haiku 4.5) are accessed through the GitHub Copilot SDK  - you do not need separate OpenAI or Anthropic API keys.
+> **Note:** The AI model (GPT-4.1) is accessed through the GitHub Copilot SDK  - you do not need separate OpenAI or Anthropic API keys.
 
 ## LinkedIn Developer App Setup
 
@@ -573,7 +573,7 @@ linkedin-auto-poster/
   lower-scoring items become roundups.
 - The research agent fetches source articles and verifies technical claims using
   Microsoft Learn and Terraform research tools. The Copilot SDK drafts with
-  GPT-4.1 and critiques with Claude Haiku 4.5; voice, safety, length, and hashtag
+  GPT-4.1 and then uses it to critique the draft; voice, safety, length, and hashtag
   validation run before a draft PR is created. Editorial topics do not run the
   same article research step: review their technical claims before approval.
 
