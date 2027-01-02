@@ -53,7 +53,11 @@ def _extract_text(html: str, max_length: int = MAX_ARTICLE_LENGTH) -> str:
     # Remove script/style blocks
     text = re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"<style[^>]*>.*?</style>", "", text, flags=re.DOTALL | re.IGNORECASE)
-    for tag in ("article", "main"):
+    # Several <article> blocks usually means cards (hero, related), so the body is in <main>
+    tags = ("article", "main")
+    if len(re.findall(r"<article[\s>]", text, flags=re.IGNORECASE)) > 1:
+        tags = ("main", "article")
+    for tag in tags:
         content = re.search(
             rf"<{tag}(?:\s[^>]*)?>(.*?)</{tag}\s*>", text, flags=re.DOTALL | re.IGNORECASE,
         )

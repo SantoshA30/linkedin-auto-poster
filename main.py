@@ -43,7 +43,7 @@ def main() -> None:
 @click.option("--focus", type=click.Choice(["all", "ai-ml"]), default="all",
               help="Select all configured topics or only AI/ML news.")
 @click.option("--include-seen", is_flag=True, help="Reconsider recent sources for a new, duplicate-checked angle.")
-def fetch(config: str, focus: str, include_seen: bool = False) -> None:
+def fetch(config: str, focus: str, include_seen: bool = False, exclude_urls: set[str] | None = None) -> None:
     """Fetch news from RSS feeds, filter, score, and track lifecycle."""
     from src import StateStore
     from src.feeds import load_config
@@ -59,6 +59,7 @@ def fetch(config: str, focus: str, include_seen: bool = False) -> None:
     seen = store.load_seen()
     seen_urls = set() if include_seen else set(seen.keys())
     seen_hashes = set() if include_seen else {v["title_hash"] for v in seen.values()}
+    seen_urls |= exclude_urls or set()
 
     # Fetch RSS
     feeds = [{"url": f.url, "name": f.name} for f in cfg.feeds]
@@ -149,7 +150,7 @@ def auto_post(
     from src import StateStore
     from src.drafts.drafter import generate_draft, save_draft_to_file
     from src.feeds import load_config
-    from src.feeds.fetcher import NewsItem
+    from src.feeds.fetcher import NewsItem, normalize_url
     from src.linkedin.client import LinkedInClient
     from src.linkedin.publisher import checkpoint_history, publish_post
 
@@ -162,13 +163,21 @@ def auto_post(
         raise click.ClickException(
             f"Unresolved publish outcome: {', '.join(pending)}. Check LinkedIn and reconcile first."
         )
-    ctx.invoke(fetch, config=config, focus=focus, include_seen=False)
+    # One post per source: a reworded draft of the same article passes the text-similarity check.
+    used_urls = set()
+    for entry in store.load_published().values():
+        if entry.get("source_url"):
+            used_urls.add(normalize_url(entry["source_url"]))
+        for url in re.findall(r"https?://[^\s<>\"]+", entry.get("body", "")):
+            # A trailing ")" may be sentence punctuation or part of the URL, so block both forms
+            used_urls |= {normalize_url(url), normalize_url(url.rstrip(".,;)]"))}
+    ctx.invoke(fetch, config=config, focus=focus, include_seen=False, exclude_urls=used_urls)
     path = Path("data/candidates.json")
     candidates = json.loads(path.read_text(encoding="utf-8"))
     fresh_angle = not candidates
     if fresh_angle:
         click.echo("No fresh news. Trying a distinct angle from recent verified sources.")
-        ctx.invoke(fetch, config=config, focus=focus, include_seen=True)
+        ctx.invoke(fetch, config=config, focus=focus, include_seen=True, exclude_urls=used_urls)
         candidates = json.loads(path.read_text(encoding="utf-8"))
     client = LinkedInClient()
     completed = 0

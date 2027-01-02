@@ -10,42 +10,40 @@ It was built for Azure/cloud news, but the feeds, scoring keywords, and voice pr
 
 ## How It Works
 
-```
-        RSS Feeds / GitHub Releases
-                    |
-              Fetch & Score
-                    |
-             Research Agent
-     (article fetch, Learn search,
-          Terraform verify)
-                    |
-        AI Draft  (Claude Opus)
-                    |
-       Critic Review  (GPT-5.4)
-                    |
-          Sanitize & Validate
-    (banned phrases, PII, anti-AI)
-                    |
-       Scheduled run     Manual editorial draft
-             |                  |
-       LinkedIn API         GitHub PR + merge
-                                |
-                       Production reviewer approval
-                                |
-                           LinkedIn API
+```mermaid
+flowchart TD
+    A[RSS feeds and GitHub releases] --> B[Filter, score, and deduplicate]
+    B --> C[Research article and verify claims]
+    B -. topic drafts skip research .-> D[Draft in configured voice]
+    C --> D
+    D --> E[GPT-4.1 drafts; Claude Haiku 4.5 critiques]
+    E --> F[Sanitize, validate, and check duplicates]
+    F --> G{Publishing path}
+    G -->|Weekdays, up to 1 post| H[Automatic publishing]
+    G -->|Editorial| I[GitHub PR review and merge]
+    I --> J[Production reviewer approval]
+    J --> K{Publish now or queue}
+    H --> L[LinkedIn UGC Posts API]
+    K -->|Now| L
+    K -->|Scheduled| M[Hourly scheduled-post check]
+    M --> L
+    L --> N[Save publishing state]
 ```
 
-### Example Use Case
+News is collected and ranked by keyword rules. News drafts use the research agent; topic drafts skip research. Generated posts are sanitized and checked for length, hashtags, banned phrases, PII, blocked names, URLs, and duplicates. Invalid drafts get one retry. Scheduled news can publish automatically on weekdays at 03:30 UTC (9:00 AM IST); editorial drafts go through PR review and production approval. Approved posts can be published immediately or queued for a scheduled time.
 
-Here's how I use it for Azure news:
+### Capabilities and ML
 
-1. **06:00 UTC**  - GitHub Actions fetches the latest Azure Updates, Kubernetes blog, Terraform releases
-2. **Scoring**  - Each item is scored by relevance (AKS, Landing Zones, IaC = high score for me)
-3. **Research**  - An AI agent fetches source articles and verifies claims against Microsoft Learn docs
-4. **Drafting**  - Claude Opus generates a post in my writing style; GPT-5.4 critiques it
-5. **Validation**  - Banned AI phrases removed, PII checked, technical claims verified
-6. **Cron publishing** - On weekdays at 06:00 UTC, publish at most one validated unique news post without approval.
-7. **Editorial review** - Manual Fetch and Draft creates PRs. Merge a draft-only PR, then approve its production deployment.
+| Capability | Where it is used |
+|---|---|
+| Feed collection and relevance scoring | `src/feeds/fetcher.py`, `src/feeds/filter.py`; deterministic RSS/release handling and keyword rules |
+| Source research | `src/feeds/research_agent.py`, `src/feeds/research_tools.py`; article fetch, Microsoft Learn search, Terraform resource checks |
+| Drafting and critique | `src/drafts/drafter.py`, `src/drafts/copilot_client.py`; GPT-4.1 writes and Claude Haiku 4.5 critiques through the Copilot SDK |
+| Safety, formatting, and duplicate checks | `src/drafts/validator.py`, `src/drafts/duplicates.py`; code-based checks before saving or publishing |
+| Publishing and scheduling | `src/linkedin/`, `src/publish_queue.py`; LinkedIn API posts and approved scheduled posts |
+| Optional Copilot writer skill | `examples/copilot-writer-skill.md`; install manually for Copilot CLI writing, not used by the app's automated pipeline |
+
+**Do we use ML?** Yes: GPT-4.1 and Claude Haiku 4.5 are machine-learning language models used for research assistance, drafting, and critique. The project does not train its own model or use a custom ML classifier; news scoring is rule-based. The optional writer skill is a set of writing instructions, not an ML model, and is not part of the automated pipeline.
 
 ### Adapting for Your Use Case
 
@@ -69,7 +67,7 @@ This is not Azure-specific. Update `config.yaml` with your feeds and keywords, a
 | LinkedIn Developer App | Posting to LinkedIn | [developer.linkedin.com](https://developer.linkedin.com) | Requires a LinkedIn company page. "Share on LinkedIn" product must be approved. |
 | Git | Version control | [git-scm.com](https://git-scm.com) | |
 
-> **Note:** The AI models (Claude Opus, GPT-5.4) are accessed through the GitHub Copilot SDK  - you do not need separate OpenAI or Anthropic API keys.
+> **Note:** The AI models (GPT-4.1, Claude Haiku 4.5) are accessed through the GitHub Copilot SDK  - you do not need separate OpenAI or Anthropic API keys.
 
 ## LinkedIn Developer App Setup
 
@@ -283,17 +281,18 @@ If you want content safety to block specific company/customer names from appeari
 
 #### c. Automatic publishing schedule
 
-`auto-publish.yml` already runs on weekdays at 06:00 UTC (11:30 AM IST):
+`auto-publish.yml` already runs on weekdays at 03:30 UTC (9:00 AM IST):
 
 ```yaml
 on:
   schedule:
-    - cron: '0 6 * * 1-5'  # Weekdays at 06:00 UTC
+    - cron: '30 3 * * 1-5'  # Weekdays at 03:30 UTC
   workflow_dispatch:         # Manual trigger always available
 ```
 
 It publishes at most one new news post per run without an environment approval.
-When no fresh news is eligible, it tries a distinct angle from recent sources
+A source article that was already published is never used again.
+When no fresh news is eligible, it tries recent, previously seen but unpublished sources
 (at most seven days old). Every attempt still needs article retrieval, draft
 validation and duplicate checks. If none pass, it logs that nothing was published.
 Any unresolved `pending` post outcome stops automatic publishing until reconciled.
@@ -349,7 +348,7 @@ This label is automatically added to draft PRs by the workflow.
 #### f. How the automation works once set up
 
 ```
-Weekdays 06:00 UTC: auto-publish.yml
+Weekdays 03:30 UTC: auto-publish.yml
   Fetch -> source research -> draft/critic -> safety/duplicates -> LinkedIn
   No PR or production approval is required.
 
@@ -557,7 +556,9 @@ linkedin-auto-poster/
 **Where posts come from**
 
 - `config.example.yaml` supplies example RSS/Atom sources: Azure Updates,
-  Azure Blog, Kubernetes Blog, OpenAI News, Hugging Face Blog, and Google AI Blog.
+  Azure Blog, Azure AI and Machine Learning Blog, Microsoft Foundry Blog,
+  AWS Machine Learning Blog, Machine Learning Mastery, Kubernetes Blog,
+  OpenAI News, Hugging Face Blog, and Google AI Blog.
   The default include keywords cover cloud infrastructure and AI/ML, including
   generative AI, LLMs, inference, fine-tuning, evaluation, RAG, and agentic systems.
   Customize `feeds` and `filter.include_keywords` in your config to change them.
@@ -572,7 +573,7 @@ linkedin-auto-poster/
   lower-scoring items become roundups.
 - The research agent fetches source articles and verifies technical claims using
   Microsoft Learn and Terraform research tools. The Copilot SDK drafts with
-  Claude Opus and critiques with GPT-5.4; voice, safety, length, and hashtag
+  GPT-4.1 and critiques with Claude Haiku 4.5; voice, safety, length, and hashtag
   validation run before a draft PR is created. Editorial topics do not run the
   same article research step: review their technical claims before approval.
 
@@ -610,7 +611,7 @@ emojis, not decorative strings or fake Unicode bold fonts.
 
 `publish.image_mode` supports `auto` (default), `none`, or `card`. A draft can
 override it with `image_mode` in its frontmatter. Auto adds an original 1200×630
-PNG takeaway card only to technical posts with at least two list items;
+PNG takeaway card only to technical (cloud, DevOps, AI/ML, security) posts with at least two list items;
 narrative posts remain text/article shares. Cards quote the reviewed title and
 takeaways, rather than inventing diagrams, statistics, or claims. resvg renders
 them locally; no paid image API, stock photos, or third-party artwork is used.
@@ -694,7 +695,7 @@ the shared `linkedin-publish` concurrency group to preserve this protection.
 | `security.yml` | push, PR, weekly cron | pip-audit dependency scanning | Yes |
 | `codeql.yml` | push, PR, weekly cron | CodeQL Python scanning | Public repos only |
 | `dependency-review.yml` | PR | Reviews dependency changes | Public repos with Dependency graph enabled |
-| `auto-publish.yml` | weekday 06:00 UTC / manual | Generates and publishes at most one unique news post without approval | Cron enabled; manual dry-run default |
+| `auto-publish.yml` | weekday 03:30 UTC / manual | Generates and publishes at most one unique news post without approval | Cron enabled; manual dry-run default |
 | `fetch-and-draft.yml` | manual | Fetches news, generates editorial drafts, creates PRs | Manual only |
 | `publish-approved.yml` | merged draft-only PR / manual diagnostics | Waits for production approval, then publishes only this PR's drafts | Requires configured production reviewers |
 | `publish-scheduled.yml` | hourly cron / manual | Publishes already-approved due queue entries; optional dry-run | Cron enabled; no additional approval |

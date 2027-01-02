@@ -37,9 +37,9 @@ def _create_client() -> CopilotClient:
 
 
 # Models configuration
-DEFAULT_DRAFT_MODEL = "claude-opus-4.6"
-DEFAULT_CRITIC_MODEL = "gpt-5.4"
-FALLBACK_MODELS = ["claude-sonnet-4.6", "gpt-4.1"]
+DEFAULT_DRAFT_MODEL = "gpt-4.1"
+DEFAULT_CRITIC_MODEL = "claude-haiku-4.5"
+FALLBACK_MODELS = ["claude-haiku-4.5"]
 
 
 async def _send_and_collect(session, message: str) -> str:

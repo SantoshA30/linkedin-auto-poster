@@ -189,6 +189,24 @@ def test_original_image_is_selected_for_technical_lists_not_narratives():
     assert content.startswith(b"\x89PNG\r\n\x1a\n")
     assert struct.unpack(">II", content[16:24]) == (1200, 630)
     assert create_post_image("Terraform", "- Review\n- Approve", "none") is None
+    assert create_post_image("Bedrock", "Agent checks:\n- Test answers\n- Measure latency") is not None
+
+
+@pytest.mark.parametrize("entry", [
+    {"source_url": "https://example.com/ai?utm_source=x"},
+    {"body": "Sources:\nhttps://example.com/ai"},
+    {"body": "Read more <https://example.com/ai>."},
+])
+def test_auto_post_never_reuses_a_published_source(auto_news, monkeypatch, entry):
+    _, client = auto_news
+    Path("data").mkdir()
+    Path("data/published.json").write_text(json.dumps({"old": {"status": "published", **entry}}))
+    generate = Mock()
+    monkeypatch.setattr("src.drafts.drafter.generate_draft", generate)
+    result = CliRunner().invoke(main, ["auto-post"])
+    assert result.exit_code == 0, result.output
+    generate.assert_not_called()
+    client.create_post.assert_not_called()
 
 
 def test_card_text_cannot_inject_svg_resources(monkeypatch):

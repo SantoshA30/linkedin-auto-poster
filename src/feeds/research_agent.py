@@ -69,7 +69,7 @@ async def gather_evidence(
     title: str,
     summary: str,
     source_url: str,
-    model: str = "claude-opus-4.6",
+    model: str = "gpt-4.1",
 ) -> dict:
     """Run the research agent to gather verified evidence.
 
@@ -192,7 +192,7 @@ Fetch the source article first, then verify any specific Azure feature claims.""
 
 
 def gather_evidence_sync(
-    title: str, summary: str, source_url: str, model: str = "claude-opus-4.6",
+    title: str, summary: str, source_url: str, model: str = "gpt-4.1",
 ) -> dict:
     """Sync wrapper for gather_evidence."""
     return asyncio.run(gather_evidence(title, summary, source_url, model))

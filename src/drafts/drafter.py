@@ -4,7 +4,7 @@ Pipeline stages for news-based drafts (generate_draft):
   1. Load voice profile → build system prompt with writing rules
   2. Gather evidence via research agent (article fetch, Learn search, Terraform verify)
   3. Build user prompt with news item context + evidence + post memory
-  4. Run draft pipeline: Claude Opus generates JSON draft, GPT-5.4 critiques
+  4. Run draft pipeline: GPT-4.1 generates JSON draft, Claude Haiku 4.5 critiques
   5. Sanitize output (normalize dashes, trim length, allow up to two relevant emojis)
   6. Apply critique rewrite if available and substantial (>200 chars)
   7. Validate draft (char count, hashtags, banned phrases, PII, URLs)
