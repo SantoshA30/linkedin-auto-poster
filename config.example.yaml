@@ -14,9 +14,17 @@ author_name: "Santosh Kumar Adidawarpu"
 # Customize these for your industry (cloud and AI/ML feeds shown as examples).
 feeds:
   - name: "Azure Updates"         # Display name shown in logs
-    url: "https://azurecomcdn.azureedge.net/en-us/updates/feed/"
+    url: "https://www.microsoft.com/releasecommunications/api/v2/azure/rss"
   - name: "Azure Blog"
     url: "https://azure.microsoft.com/en-us/blog/feed/"
+  - name: "Azure AI and Machine Learning Blog"
+    url: "https://azure.microsoft.com/en-us/blog/category/ai-machine-learning/feed/"
+  - name: "Microsoft Foundry Blog"
+    url: "https://devblogs.microsoft.com/foundry/feed/"
+  - name: "AWS Machine Learning Blog"   # also covers AWS AI posts
+    url: "https://aws.amazon.com/blogs/machine-learning/feed/"
+  - name: "Machine Learning Mastery"
+    url: "https://machinelearningmastery.com/blog/feed/"
   - name: "Kubernetes Blog"
     url: "https://kubernetes.io/feed.xml"
   - name: "OpenAI News"
@@ -59,6 +67,9 @@ filter:
     - "fine-tuning"
     - "agentic"
     - "AI agents"
+    - "Bedrock"
+    - "SageMaker"
+    - "Foundry"
   # Items matching any exclude keyword are dropped immediately.
   exclude_keywords:
     - "Entra"
@@ -77,7 +88,7 @@ filter:
 # --- LLM Configuration ---
 # Settings passed to the Copilot SDK for AI text generation.
 # The provider/model here are defaults; the pipeline uses its own model
-# selection (Claude Opus for drafts, GPT-5.4 for critique) via copilot_client.py.
+# selection (GPT-4.1 for drafts, Claude Haiku 4.5 for critique) via copilot_client.py.
 llm:
   provider: "azure_openai"  # Provider identifier (used for config, not routing)
   model: "gpt-4o"           # Default model name

@@ -226,7 +226,7 @@ def validate_draft(
     APPROVED_DOMAINS = {
         "azure.microsoft.com", "learn.microsoft.com", "devblogs.microsoft.com",
         "techcommunity.microsoft.com", "blog.aks.azure.com", "github.com",
-        "kubernetes.io", "hashicorp.com", "aka.ms",
+        "kubernetes.io", "hashicorp.com", "aka.ms", "aws.amazon.com", "machinelearningmastery.com",
     }
 
     import urllib.parse

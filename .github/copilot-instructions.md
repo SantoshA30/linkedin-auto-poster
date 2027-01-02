@@ -59,7 +59,7 @@ All pipeline execution happens in GitHub Actions, not locally. Only run locally 
 ## Architecture
 - src/feeds/research_agent.py - evidence-gathering agent (Learn search, Terraform verify, article fetch)
 - src/feeds/research_tools.py - 3 research tools used by the agent
-- src/drafts/drafter.py - dual-model pipeline (Opus drafts, GPT-5.4 critiques)
+- src/drafts/drafter.py - dual-model pipeline (GPT-4.1 drafts, Claude Haiku 4.5 critiques)
 - src/drafts/copilot_client.py - GitHub Copilot SDK wrapper
 - src/drafts/validator.py - content safety + banned phrase validation + line break sanitizer
 - src/feeds/ - RSS + GitHub Releases fetching
@@ -69,7 +69,7 @@ All pipeline execution happens in GitHub Actions, not locally. Only run locally 
 - content-topics.yaml - content calendar
 
 ## Posting workflow
-- auto-publish.yml runs weekdays at 06:00 UTC and publishes one validated unique news post without approval
+- auto-publish.yml runs weekdays at 03:30 UTC (9:00 AM IST) and publishes one validated unique news post without approval; a published source is never reused
 - Merged draft-only PRs require production reviewer approval; approve-post is optional
 - post-tomorrow / post-monday labels select queueing after production approval
 - Labels are mutually exclusive

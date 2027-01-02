@@ -12,7 +12,11 @@ def create_post_image(title: str, body: str, mode: str = "auto") -> bytes | None
     if mode not in {"auto", "none", "card"}:
         raise ValueError("image_mode must be auto, none, or card")
     points = re.findall(r"(?m)^(?:-|\d+[.)])\s+(.+)$", body)
-    technical = re.search(r"\b(terraform|kubernetes|architecture|pipeline|bicep|aks)\b", body, re.I)
+    technical = re.search(
+        r"\b(terraform|kubernetes|architecture|pipeline|bicep|aks|ai|ml|llms?|machine learning"
+        r"|models?|agents?|inference|bedrock|sagemaker|foundry|security|cloud)\b",
+        body, re.I,
+    )
     if mode == "none" or (mode == "auto" and (not technical or len(points) < 2)):
         return None
     if not points:

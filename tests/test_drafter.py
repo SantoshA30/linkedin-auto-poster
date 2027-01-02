@@ -24,6 +24,16 @@ def test_article_grounding_excludes_navigation_before_truncating(tag):
     assert _extract_text(html, max_length=32) == "Gemini in Gmail & Chrome."
 
 
+def test_article_grounding_skips_card_articles_in_favor_of_main():
+    from src.feeds.article_fetcher import _extract_text
+
+    html = (
+        "<main><article>Hero card</article><p>The article body.</p>"
+        "<article>Related card</article></main>"
+    )
+    assert "The article body." in _extract_text(html)
+
+
 @pytest.mark.parametrize(
     "claim,require_evidence,use_critique",
     [

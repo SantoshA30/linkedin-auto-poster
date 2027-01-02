@@ -2,7 +2,7 @@ name: Auto Publish News
 
 on:
   schedule:
-    - cron: '0 6 * * 1-5'  # Weekdays 06:00 UTC
+    - cron: '30 3 * * 1-5'  # Weekdays 03:30 UTC (9:00 AM IST)
   workflow_dispatch:
     inputs:
       dry_run:
